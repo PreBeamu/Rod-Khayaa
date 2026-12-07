@@ -133,7 +133,12 @@ export function App() {
           accuracy: pos.coords.accuracy,
           heading: pos.coords.heading,
         };
-        setUserPosition(coords);
+        setUserPosition((prev) => {
+          if (prev && calculateDistanceMeters(prev, coords) < 3) {
+            return prev;
+          }
+          return coords;
+        });
         setGpsStatus('active');
         writeOptIn(STORAGE_GPS_OPTIN, true);
         streamControllerRef.current?.setSimulationAnchor(coords);
@@ -288,13 +293,6 @@ export function App() {
         onMapReady={handleMapReady}
       />
 
-      {!notiEnabled && (
-        <NotificationBanner
-          permissionState={notiPermission}
-          onEnableNotifications={handleEnableNotifications}
-        />
-      )}
-
       <MapControls
         hasGpsAccess={gpsStatus === 'active'}
         mapStyle={mapStyle}
@@ -304,13 +302,21 @@ export function App() {
         onSelectMapStyle={handleSelectMapStyle}
       />
 
-      <BottomSheet
-        gpsStatus={gpsStatus}
-        isHeadingTowardUser={trackingMetrics.isHeadingTowardUser}
-        etaText={trackingMetrics.etaText}
-        distanceText={trackingMetrics.distanceText}
-        onEnableGps={handleEnableGps}
-      />
+      <div className="sheets-stack-container">
+        <NotificationBanner
+          isHidden={notiEnabled}
+          permissionState={notiPermission}
+          onEnableNotifications={handleEnableNotifications}
+        />
+
+        <BottomSheet
+          gpsStatus={gpsStatus}
+          isHeadingTowardUser={trackingMetrics.isHeadingTowardUser}
+          etaText={trackingMetrics.etaText}
+          distanceText={trackingMetrics.distanceText}
+          onEnableGps={handleEnableGps}
+        />
+      </div>
     </div>
   );
 }

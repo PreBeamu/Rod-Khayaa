@@ -1,5 +1,5 @@
-const CACHE_NAME = 'rod-khayaa-pwa-v2';
-const APP_SHELL = ['/', '/index.html', '/app-icon.svg', '/manifest.webmanifest'];
+const CACHE_NAME = 'rod-khayaa-pwa-v5';
+const APP_SHELL = ['/', '/index.html', '/app-icon.svg', '/manifest.webmanifest?v=3'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -23,14 +23,23 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache live SSE / API calls
   if (url.pathname.startsWith('/api/')) {
     return;
   }
 
-  if (event.request.mode === 'navigate') {
+  // Always network-first for HTML & webmanifest so theme_color updates apply immediately
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('.webmanifest')
+  ) {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/index.html'))
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((res) => res || caches.match('/index.html')))
     );
   }
 });

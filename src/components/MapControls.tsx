@@ -18,7 +18,7 @@ interface MapControlsProps {
 
 const STYLE_OPTIONS: Array<{ id: MapStyleType; label: string }> = [
   { id: 'street', label: 'ปกติ' },
-  { id: 'light', label: 'สีอ่อน' },
+  { id: 'minimal', label: 'เรียบง่าย' },
   { id: 'satellite', label: 'ดาวเทียม' },
 ];
 
@@ -49,12 +49,10 @@ export function MapControls({
 
   const previewUrls = useMemo(() => {
     const { z, x, y } = latLngToTile(previewCenter, 15);
-    const osmTile = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
-    const satTile = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
     return {
-      street: osmTile,
-      light: osmTile,
-      satellite: satTile,
+      street: `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+      minimal: `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`,
+      satellite: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
     } satisfies Record<MapStyleType, string>;
   }, [previewCenter]);
 
@@ -145,9 +143,7 @@ export function MapControls({
                     <img
                       src={previewUrls[opt.id]}
                       alt=""
-                      className={`layer-thumb-img ${
-                        opt.id === 'light' ? 'is-light-preview' : ''
-                      }`}
+                      className="layer-thumb-img"
                       loading="lazy"
                     />
                   </span>

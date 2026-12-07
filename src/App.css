@@ -32,6 +32,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -42,48 +43,60 @@ body,
   width: 100%;
   height: 100%;
   font-family: var(--font-mitr);
-  background: #ecebe6;
+  background-color: #ffffff !important;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
 
+/* Ensures lower safe-area / home-indicator region on mobile PWAs renders pure white */
+body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: env(safe-area-inset-bottom, 0px);
+  background-color: #ffffff;
+  z-index: 950;
+  pointer-events: none;
+}
+
 .app-viewport {
-  position: relative;
-  width: 100vw;
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #ffffff;
   overflow: hidden;
 }
 
 /* ==========================================================================
-   Leaflet Map Canvas & Custom Figma Markers
+   MapLibre GL WebGL Canvas & Custom Non-Interactive Markers
    ========================================================================== */
 
 .trash-map-canvas {
   width: 100%;
   height: 100%;
   z-index: 1;
+  background-color: #ffffff;
 }
 
-/* Optional 'light' pale style filter when chosen from Layer Popout */
-.trash-map-canvas.map-style-light .leaflet-tile-pane {
-  filter: grayscale(0.82) brightness(1.06) contrast(0.88);
-}
-
-.leaflet-control-attribution {
+.maplibregl-ctrl-attrib {
   font-size: 10px !important;
-  background: rgba(255, 255, 255, 0.65) !important;
-  border-radius: 6px 0 0 0;
+  background: rgba(255, 255, 255, 0.72) !important;
 }
 
-.custom-leaflet-div-icon {
-  background: transparent !important;
-  border: none !important;
+/* Keep attribution above bottom safe area on mobile */
+.maplibregl-ctrl-bottom-right,
+.maplibregl-ctrl-bottom-left {
+  bottom: env(safe-area-inset-bottom, 0px) !important;
 }
 
-/* Smoothly interpolate truck position across GPS ticks unless map is actively zooming */
-.trash-map-canvas:not(.is-zooming) .leaflet-marker-icon.truck-div-icon {
-  transition: transform 1.4s linear;
+/* Prevent tapping or focus highlights on map markers */
+.maplibregl-marker {
+  pointer-events: none !important;
+  outline: none !important;
 }
 
 /* Truck Marker (Figma nodes 52:148 / 58:43) */
@@ -94,7 +107,7 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .figma-truck-arrow-rotator {
@@ -104,7 +117,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.6s ease-out;
+  transition: transform 0.55s ease-out;
   will-change: transform;
 }
 
@@ -132,21 +145,22 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.16);
   z-index: 2;
 }
 
-/* User Marker (Figma node 52:141) */
+/* User Marker (dot + "คุณ" pill, arrow removed) */
 .figma-user-marker {
   position: relative;
   width: 52px;
-  height: 62px;
+  height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  pointer-events: none;
 }
 
-.figma-user-arrow {
+.figma-user-dot {
   position: absolute;
   top: 0;
   left: 50%;
@@ -155,18 +169,9 @@ body,
   display: block;
 }
 
-.figma-user-dot {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: none;
-  display: block;
-}
-
 .figma-user-pill {
   position: absolute;
-  top: 41px;
+  top: 29px;
   left: 50%;
   transform: translateX(-50%);
   width: 37px;
@@ -181,11 +186,19 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.16);
 }
 
 /* ==========================================================================
-   Top Notification Warning Banner — Left-Aligned (Figma node 61:411)
+   Sheets Stack Container (Mobile: independent top/bottom; PC: stacked bottom-left)
+   ========================================================================== */
+
+.sheets-stack-container {
+  display: contents;
+}
+
+/* ==========================================================================
+   Notification Warning Banner — Slides Up Smoothly When Allowed
    ========================================================================== */
 
 .noti-warning-banner {
@@ -197,6 +210,18 @@ body,
   background: #ffffff;
   padding-top: env(safe-area-inset-top, 0px);
   box-shadow: var(--shadow-banner);
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.28s ease;
+  will-change: transform, opacity;
+}
+
+.noti-warning-banner.is-hidden {
+  transform: translateY(calc(-100% - 32px));
+  opacity: 0;
+  pointer-events: none;
 }
 
 .noti-warning-inner {
@@ -294,23 +319,24 @@ body,
 }
 
 /* ==========================================================================
-   Floating Map Action Buttons & Layer Popout Selector
+   Floating Map Action Buttons & 1:1 Layer Popout Selector
+   Mobile: ~30% smaller (45px x 45px); Wide Screen: 58px x 58px
    ========================================================================== */
 
 .floating-controls {
   position: absolute;
-  right: 23px;
-  bottom: calc(117px + env(safe-area-inset-bottom, 0px));
+  right: 16px;
+  bottom: calc(116px + env(safe-area-inset-bottom, 0px));
   z-index: 910;
-  width: 63px;
+  width: 45px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 9px;
 }
 
 .fab-circle-btn {
-  width: 63px;
-  height: 63px;
+  width: 45px;
+  height: 45px;
   border-radius: 50px;
   border: none;
   box-shadow: var(--shadow-fab);
@@ -352,6 +378,8 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transform: scale(0.74);
+  transform-origin: center;
 }
 
 .fab-target-ring,
@@ -368,12 +396,14 @@ body,
 .fab-layers-icon {
   display: block;
   max-width: none;
+  transform: scale(0.74);
+  transform-origin: center;
 }
 
 .fab-layer-wrapper {
   position: relative;
-  width: 63px;
-  height: 63px;
+  width: 45px;
+  height: 45px;
 }
 
 /* Layer Popout Menu with 1:1 Live Map Style Thumbnails */
@@ -453,10 +483,6 @@ body,
   display: block;
 }
 
-.layer-thumb-img.is-light-preview {
-  filter: grayscale(0.82) brightness(1.06) contrast(0.88);
-}
-
 .layer-thumb-label {
   font-size: 13px;
   font-weight: 400;
@@ -471,7 +497,7 @@ body,
 }
 
 /* ==========================================================================
-   Bottom Tracking & No-GPS Sheets (Figma nodes 52:92 / 58:7 / 59:213)
+   Bottom Location & Tracking Sheets
    ========================================================================== */
 
 .bottom-sheet-wrapper {
@@ -659,7 +685,7 @@ body,
   color: rgba(0, 0, 0, 0.75);
 }
 
-/* Compact 3D Green Trash Truck Illustration on Right of Card (shrunk so text never collides) */
+/* Compact 3D Green Trash Truck Illustration on Right of Card */
 .sheet-truck-illustration {
   position: absolute;
   right: 10px;
@@ -710,22 +736,49 @@ body,
 }
 
 /* ==========================================================================
-   Wider Screens (Tablet Landscape / Desktop >= 768px)
-   - Top notification turns into a floating sheet at TOP LEFT (384px)
-   - Timer / Tracking card anchored at BOTTOM LEFT (384px)
-   - Center & Layer controls anchored at BOTTOM RIGHT (popout opens to the left)
+   Wider Screens (PC / Wide Tablet >= 768px)
+   - Notification floating sheet stacked directly ABOVE Location/Tracking sheet at BOTTOM LEFT
+   - Center & Layer controls anchored at BOTTOM RIGHT
    ========================================================================== */
 
 @media (min-width: 768px) {
-  .noti-warning-banner {
-    top: 24px;
+  .sheets-stack-container {
+    position: absolute;
     left: 24px;
-    right: auto;
+    bottom: 24px;
     width: 384px;
+    z-index: 900;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  .noti-warning-banner {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
     border-radius: 15px;
     padding-top: 0;
     box-shadow: var(--shadow-sheet);
     overflow: hidden;
+    pointer-events: auto;
+    max-height: 100px;
+    transition:
+      transform 0.36s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.26s ease,
+      max-height 0.36s cubic-bezier(0.32, 0.72, 0, 1),
+      margin-bottom 0.36s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .noti-warning-banner.is-hidden {
+    transform: translateY(10px) scale(0.97);
+    opacity: 0;
+    max-height: 0;
+    margin-bottom: -12px;
+    pointer-events: none;
   }
 
   .noti-warning-inner {
@@ -735,24 +788,41 @@ body,
     gap: 12px;
   }
 
+  .bottom-sheet-wrapper {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    pointer-events: auto;
+  }
+
   .floating-controls {
     right: 24px;
     left: auto;
     bottom: 24px;
+    width: 58px;
+    gap: 11px;
+  }
+
+  .fab-circle-btn,
+  .fab-layer-wrapper {
+    width: 58px;
+    height: 58px;
+  }
+
+  .fab-target-stack,
+  .fab-truck-icon,
+  .fab-layers-icon {
+    transform: scale(0.94);
   }
 
   .layer-popout-menu {
     right: calc(100% + 12px);
     left: auto;
     bottom: 0;
-  }
-
-  .bottom-sheet-wrapper {
-    left: 24px;
-    right: auto;
-    bottom: 24px;
-    transform: none;
-    width: 384px;
   }
 }
 

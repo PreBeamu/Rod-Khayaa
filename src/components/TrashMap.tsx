@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import type { MapStyleType, TruckTelemetry, UserPosition } from '../types';
+import * as maplibregl from 'maplibre-gl';
+import type { StyleSpecification } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import type { Coordinates, MapStyleType, TruckTelemetry, UserPosition } from '../types';
 import truckMarkerStrokeUrl from '../assets/figma/truck-marker-stroke.svg';
 import truckMarkerFillUrl from '../assets/figma/truck-marker-fill.svg';
 import userDotUrl from '../assets/figma/user-dot.svg';
-import userArrowUrl from '../assets/figma/user-arrow.svg';
 
 interface TrashMapProps {
   truck: TruckTelemetry;
@@ -20,55 +20,168 @@ export interface MapActions {
   flyToTruck: () => void;
 }
 
-const TILE_CONFIGS: Record<
-  MapStyleType,
-  { url: string; attribution: string; maxZoom: number }
-> = {
-  // Clean desaturated light street tiles matching the Figma aesthetic (zero API key required!)
-  light: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
-    maxZoom: 19,
+const SATELLITE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    'esri-satellite': {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: '&copy; Esri',
+    },
   },
-  // Full-color detailed street view with Thai street names & landmarks
-  street: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
-    maxZoom: 19,
-  },
-  // High-detail satellite aerial view
-  satellite: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri',
-    maxZoom: 19,
-  },
+  layers: [
+    {
+      id: 'esri-satellite-layer',
+      type: 'raster',
+      source: 'esri-satellite',
+      minzoom: 0,
+      maxzoom: 22,
+    },
+  ],
 };
 
-// The Figma truck arrow SVG naturally points at ~40.24° NE when unrotated (0deg).
-// Subtracting 40.24 aligns 0° bearing with due North on the map.
-const SVG_NATURAL_BEARING_OFFSET = 40.24;
-
-function buildTruckMarkerHtml(headingDeg: number): string {
-  const rotation = (headingDeg - SVG_NATURAL_BEARING_OFFSET).toFixed(2);
-  return `
-    <div class="figma-truck-marker">
-      <div class="figma-truck-arrow-rotator" style="transform: rotate(${rotation}deg);">
-        <img class="figma-truck-stroke" src="${truckMarkerStrokeUrl}" alt="" />
-        <img class="figma-truck-fill" src="${truckMarkerFillUrl}" alt="" />
-      </div>
-      <div class="figma-truck-pill">รถเก็บขยะ</div>
-    </div>
-  `;
+function getMapStyleSpec(style: MapStyleType): string | StyleSpecification {
+  switch (style) {
+    case 'street':
+      // High-DPI WebGL vector street map with crisp native Retina Thai labels
+      return 'https://tiles.openfreemap.org/styles/liberty';
+    case 'minimal':
+      // Less-detail minimalist WebGL vector map without POI clutter
+      return 'https://tiles.openfreemap.org/styles/positron';
+    case 'satellite':
+      return SATELLITE_STYLE;
+  }
 }
 
-function buildUserMarkerHtml(): string {
-  return `
-    <div class="figma-user-marker">
-      <img class="figma-user-arrow" src="${userArrowUrl}" alt="" />
-      <img class="figma-user-dot" src="${userDotUrl}" alt="" />
-      <div class="figma-user-pill">คุณ</div>
+const GEOFENCE_SOURCE_ID = 'user-geofence-source';
+const GEOFENCE_FILL_LAYER_ID = 'user-geofence-fill';
+const GEOFENCE_LINE_LAYER_ID = 'user-geofence-line';
+
+// The Figma truck arrow SVG naturally points at ~40.24° NE when unrotated (0deg).
+const SVG_NATURAL_BEARING_OFFSET = 40.24;
+
+/**
+ * Generates a meter-accurate GeoJSON Polygon circle around `center` for 60fps WebGL rendering.
+ */
+function buildGeofenceGeoJson(
+  center: Coordinates | null,
+  radiusMeters: number,
+  steps = 72
+): GeoJSON.FeatureCollection {
+  if (!center) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+
+  const earthRadius = 6371000;
+  const latRad = (center.lat * Math.PI) / 180;
+  const lngRad = (center.lng * Math.PI) / 180;
+  const angularDist = radiusMeters / earthRadius;
+
+  const ring: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const bearing = (i * 2 * Math.PI) / steps;
+    const pLat = Math.asin(
+      Math.sin(latRad) * Math.cos(angularDist) +
+        Math.cos(latRad) * Math.sin(angularDist) * Math.cos(bearing)
+    );
+    const pLng =
+      lngRad +
+      Math.atan2(
+        Math.sin(bearing) * Math.sin(angularDist) * Math.cos(latRad),
+        Math.cos(angularDist) - Math.sin(latRad) * Math.sin(pLat)
+      );
+    ring.push([(pLng * 180) / Math.PI, (pLat * 180) / Math.PI]);
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'Polygon',
+          coordinates: [ring],
+        },
+      },
+    ],
+  };
+}
+
+function ensureGeofenceLayers(
+  map: maplibregl.Map,
+  userPos: UserPosition | null,
+  radiusMeters: number
+) {
+  if (!map.isStyleLoaded()) return;
+
+  const data = buildGeofenceGeoJson(userPos, radiusMeters);
+  const existingSource = map.getSource(GEOFENCE_SOURCE_ID) as
+    | maplibregl.GeoJSONSource
+    | undefined;
+
+  if (existingSource) {
+    existingSource.setData(data);
+  } else {
+    map.addSource(GEOFENCE_SOURCE_ID, {
+      type: 'geojson',
+      data,
+    });
+  }
+
+  if (!map.getLayer(GEOFENCE_FILL_LAYER_ID)) {
+    map.addLayer({
+      id: GEOFENCE_FILL_LAYER_ID,
+      type: 'fill',
+      source: GEOFENCE_SOURCE_ID,
+      paint: {
+        'fill-color': '#7ca5c7',
+        'fill-opacity': 0.24,
+      },
+    });
+  }
+
+  if (!map.getLayer(GEOFENCE_LINE_LAYER_ID)) {
+    map.addLayer({
+      id: GEOFENCE_LINE_LAYER_ID,
+      type: 'line',
+      source: GEOFENCE_SOURCE_ID,
+      paint: {
+        'line-color': '#6ca5d6',
+        'line-width': 2,
+        'line-opacity': 0.85,
+        'line-dasharray': [3, 3],
+      },
+    });
+  }
+}
+
+function createTruckElement(headingDeg: number): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = 'figma-truck-marker';
+  const rotation = (headingDeg - SVG_NATURAL_BEARING_OFFSET).toFixed(2);
+  el.innerHTML = `
+    <div class="figma-truck-arrow-rotator" style="transform: rotate(${rotation}deg);">
+      <img class="figma-truck-stroke" src="${truckMarkerStrokeUrl}" alt="" draggable="false" />
+      <img class="figma-truck-fill" src="${truckMarkerFillUrl}" alt="" draggable="false" />
     </div>
+    <div class="figma-truck-pill">รถเก็บขยะ</div>
   `;
+  return el;
+}
+
+function createUserElement(): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = 'figma-user-marker';
+  el.innerHTML = `
+    <img class="figma-user-dot" src="${userDotUrl}" alt="" draggable="false" />
+    <div class="figma-user-pill">คุณ</div>
+  `;
+  return el;
 }
 
 export function TrashMap({
@@ -79,187 +192,198 @@ export function TrashMap({
   onMapReady,
 }: TrashMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const truckMarkerRef = useRef<L.Marker | null>(null);
-  const userMarkerRef = useRef<L.Marker | null>(null);
-  const userCircleRef = useRef<L.Circle | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const truckMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const truckRotatorRef = useRef<HTMLElement | null>(null);
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const hasCenteredOnUserRef = useRef(false);
+  const appliedStyleRef = useRef<MapStyleType>(mapStyle);
+
+  // Smooth 60fps coordinate interpolation state for the truck marker
+  const animFrameRef = useRef<number | null>(null);
+  const currentTruckCoordRef = useRef<Coordinates>({
+    lat: truck.lat,
+    lng: truck.lng,
+  });
 
   const latestUserRef = useRef<UserPosition | null>(userPosition);
   const latestTruckRef = useRef<TruckTelemetry>(truck);
+  const latestRadiusRef = useRef<number>(proximityRadiusMeters);
   latestUserRef.current = userPosition;
   latestTruckRef.current = truck;
+  latestRadiusRef.current = proximityRadiusMeters;
 
-  // Initialize Leaflet map once
+  // Initialize WebGL MapLibre map once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const map = L.map(containerRef.current, {
-      center: [truck.lat, truck.lng],
-      zoom: 15,
-      zoomControl: false,
-      attributionControl: true,
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: getMapStyleSpec(mapStyle),
+      center: [truck.lng, truck.lat],
+      zoom: 14.5,
+      attributionControl: { compact: true },
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
     });
 
-    map.attributionControl.setPrefix(false);
+    // Keep map North-up on mobile pinch-zoom
+    map.touchZoomRotate.disableRotation();
 
-    const cfg = TILE_CONFIGS[mapStyle];
-    const tileLayer = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: cfg.maxZoom,
-    }).addTo(map);
+    const truckEl = createTruckElement(truck.heading);
+    truckRotatorRef.current = truckEl.querySelector<HTMLElement>(
+      '.figma-truck-arrow-rotator'
+    );
 
-    const truckIcon = L.divIcon({
-      className: 'custom-leaflet-div-icon truck-div-icon',
-      html: buildTruckMarkerHtml(truck.heading),
-      iconSize: [80, 82],
-      iconAnchor: [40, 34],
-    });
+    const truckMarker = new maplibregl.Marker({
+      element: truckEl,
+      anchor: 'top-left',
+      offset: [-40, -34],
+    })
+      .setLngLat([truck.lng, truck.lat])
+      .addTo(map);
 
-    const truckMarker = L.marker([truck.lat, truck.lng], {
-      icon: truckIcon,
-      zIndexOffset: 500,
-    }).addTo(map);
+    const syncLayers = () => {
+      ensureGeofenceLayers(
+        map,
+        latestUserRef.current,
+        latestRadiusRef.current
+      );
+    };
 
-    // Prevent CSS marker glide transition from fighting map zoom animations
-    map.on('zoomstart', () => {
-      containerRef.current?.classList.add('is-zooming');
-    });
-    map.on('zoomend', () => {
-      containerRef.current?.classList.remove('is-zooming');
-    });
+    map.on('load', syncLayers);
+    map.on('style.load', syncLayers);
 
     mapRef.current = map;
-    tileLayerRef.current = tileLayer;
     truckMarkerRef.current = truckMarker;
 
     onMapReady({
       flyToUser: () => {
         if (latestUserRef.current && mapRef.current) {
-          mapRef.current.flyTo(
-            [latestUserRef.current.lat, latestUserRef.current.lng],
-            Math.max(mapRef.current.getZoom(), 15),
-            { duration: 0.7 }
-          );
+          mapRef.current.easeTo({
+            center: [latestUserRef.current.lng, latestUserRef.current.lat],
+            zoom: Math.max(mapRef.current.getZoom(), 14.5),
+            duration: 380,
+          });
         }
       },
       flyToTruck: () => {
         if (mapRef.current) {
-          mapRef.current.flyTo(
-            [latestTruckRef.current.lat, latestTruckRef.current.lng],
-            Math.max(mapRef.current.getZoom(), 15),
-            { duration: 0.7 }
-          );
+          mapRef.current.easeTo({
+            center: [
+              currentTruckCoordRef.current.lng,
+              currentTruckCoordRef.current.lat,
+            ],
+            zoom: Math.max(mapRef.current.getZoom(), 14.5),
+            duration: 380,
+          });
         }
       },
     });
 
     return () => {
+      if (animFrameRef.current !== null) {
+        window.cancelAnimationFrame(animFrameRef.current);
+      }
+      userMarkerRef.current?.remove();
+      truckMarker.remove();
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
       truckMarkerRef.current = null;
       userMarkerRef.current = null;
-      userCircleRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch tile style without recreating map or markers
+  // Switch WebGL style cleanly when user selects Default / Less Detail / Satellite
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-    }
-
-    const cfg = TILE_CONFIGS[mapStyle];
-    tileLayerRef.current = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: cfg.maxZoom,
-    }).addTo(map);
+    if (!map || appliedStyleRef.current === mapStyle) return;
+    appliedStyleRef.current = mapStyle;
+    map.setStyle(getMapStyleSpec(mapStyle));
   }, [mapStyle]);
 
-  // Dynamically update truck marker coordinates & arrow rotation without reloading map
+  // Smoothly interpolate truck position at 60fps & rotate arrow
   useEffect(() => {
     const marker = truckMarkerRef.current;
     if (!marker) return;
 
-    marker.setLatLng([truck.lat, truck.lng]);
-
-    const el = marker.getElement();
-    const rotator = el?.querySelector<HTMLElement>('.figma-truck-arrow-rotator');
-    if (rotator) {
+    if (truckRotatorRef.current) {
       const rotation = (truck.heading - SVG_NATURAL_BEARING_OFFSET).toFixed(2);
-      rotator.style.transform = `rotate(${rotation}deg)`;
+      truckRotatorRef.current.style.transform = `rotate(${rotation}deg)`;
     }
+
+    if (animFrameRef.current !== null) {
+      window.cancelAnimationFrame(animFrameRef.current);
+    }
+
+    const startLat = currentTruckCoordRef.current.lat;
+    const startLng = currentTruckCoordRef.current.lng;
+    const targetLat = truck.lat;
+    const targetLng = truck.lng;
+    const durationMs = 1350;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const lat = startLat + (targetLat - startLat) * t;
+      const lng = startLng + (targetLng - startLng) * t;
+      currentTruckCoordRef.current = { lat, lng };
+      marker.setLngLat([lng, lat]);
+
+      if (t < 1) {
+        animFrameRef.current = window.requestAnimationFrame(step);
+      } else {
+        animFrameRef.current = null;
+      }
+    };
+
+    animFrameRef.current = window.requestAnimationFrame(step);
   }, [truck]);
 
-  // Dynamically render / update user marker & dashed blue proximity radius circle
+  // Update user marker & WebGL GPU geofence circle
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
+    ensureGeofenceLayers(map, userPosition, proximityRadiusMeters);
+
     if (!userPosition) {
       if (userMarkerRef.current) {
-        map.removeLayer(userMarkerRef.current);
+        userMarkerRef.current.remove();
         userMarkerRef.current = null;
-      }
-      if (userCircleRef.current) {
-        map.removeLayer(userCircleRef.current);
-        userCircleRef.current = null;
       }
       return;
     }
 
-    if (!userCircleRef.current) {
-      userCircleRef.current = L.circle([userPosition.lat, userPosition.lng], {
-        radius: proximityRadiusMeters,
-        color: '#6ca5d6',
-        weight: 2,
-        opacity: 0.75,
-        dashArray: '8 8',
-        fillColor: '#7ca5c7',
-        fillOpacity: 0.24,
-        interactive: false,
-      }).addTo(map);
-    } else {
-      userCircleRef.current.setLatLng([userPosition.lat, userPosition.lng]);
-      userCircleRef.current.setRadius(proximityRadiusMeters);
-    }
-
     if (!userMarkerRef.current) {
-      const userIcon = L.divIcon({
-        className: 'custom-leaflet-div-icon user-div-icon',
-        html: buildUserMarkerHtml(),
-        iconSize: [52, 62],
-        iconAnchor: [26, 26],
-      });
-      userMarkerRef.current = L.marker([userPosition.lat, userPosition.lng], {
-        icon: userIcon,
-        zIndexOffset: 400,
-      }).addTo(map);
+      const userEl = createUserElement();
+      userMarkerRef.current = new maplibregl.Marker({
+        element: userEl,
+        anchor: 'top-left',
+        offset: [-26, -15],
+      })
+        .setLngLat([userPosition.lng, userPosition.lat])
+        .addTo(map);
     } else {
-      userMarkerRef.current.setLatLng([userPosition.lat, userPosition.lng]);
+      userMarkerRef.current.setLngLat([userPosition.lng, userPosition.lat]);
     }
 
-    // Smoothly frame both user and truck the first time GPS locks on
     if (!hasCenteredOnUserRef.current) {
       hasCenteredOnUserRef.current = true;
-      const bounds = L.latLngBounds(
-        [userPosition.lat, userPosition.lng],
-        [latestTruckRef.current.lat, latestTruckRef.current.lng]
+      const bounds = new maplibregl.LngLatBounds(
+        [userPosition.lng, userPosition.lat],
+        [userPosition.lng, userPosition.lat]
       );
-      map.flyToBounds(bounds.pad(0.35), { maxZoom: 15, duration: 0.9 });
+      bounds.extend([latestTruckRef.current.lng, latestTruckRef.current.lat]);
+      map.fitBounds(bounds, {
+        padding: { top: 100, bottom: 140, left: 60, right: 80 },
+        maxZoom: 15,
+        duration: 500,
+      });
     }
   }, [userPosition, proximityRadiusMeters]);
 
-  return (
-    <div
-      ref={containerRef}
-      className={`trash-map-canvas map-style-${mapStyle}`}
-    />
-  );
+  return <div ref={containerRef} className="trash-map-canvas" />;
 }
