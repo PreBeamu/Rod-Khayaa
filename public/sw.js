@@ -1,5 +1,13 @@
-const CACHE_NAME = 'rod-khayaa-pwa-v6';
-const APP_SHELL = ['/', '/index.html', '/app-icon.svg', '/manifest.webmanifest?v=3'];
+const CACHE_NAME = 'rod-khayaa-pwa-v7';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/app-icon.svg',
+  '/apple-touch-icon.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/manifest.webmanifest?v=4',
+];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

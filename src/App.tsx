@@ -5,6 +5,8 @@ import { NotificationBanner } from './components/NotificationBanner';
 import { MapControls } from './components/MapControls';
 import { BottomSheet } from './components/BottomSheet';
 import { DriverBroadcaster } from './components/DriverBroadcaster';
+import { GpsPromptModal, type GpsErrorReason } from './components/GpsPromptModal';
+import { PwaInstallPrompt } from './components/IosInstallPrompt';
 import {
   DEFAULT_CENTER,
   subscribeToTruckTelemetry,
@@ -73,6 +75,8 @@ export function App() {
 
   const [userPosition, setUserPosition] = useState<UserPosition | null>(null);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('off');
+  const [gpsErrorReason, setGpsErrorReason] = useState<GpsErrorReason>('denied');
+  const [showGpsPrompt, setShowGpsPrompt] = useState(false);
   const [notiPermission, setNotiPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => getNotificationPermission());
@@ -115,6 +119,8 @@ export function App() {
   const handleEnableGps = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setGpsStatus('denied');
+      setGpsErrorReason('unsupported');
+      setShowGpsPrompt(true);
       return;
     }
 
@@ -124,6 +130,7 @@ export function App() {
     }
 
     setGpsStatus('requesting');
+    setShowGpsPrompt(false);
 
     geoWatchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
@@ -140,6 +147,7 @@ export function App() {
           return coords;
         });
         setGpsStatus('active');
+        setShowGpsPrompt(false);
         writeOptIn(STORAGE_GPS_OPTIN, true);
         streamControllerRef.current?.setSimulationAnchor(coords);
       },
@@ -147,8 +155,17 @@ export function App() {
         console.warn('Geolocation error:', err.message);
         if (err.code === err.PERMISSION_DENIED) {
           writeOptIn(STORAGE_GPS_OPTIN, false);
+          setGpsStatus('denied');
+          setGpsErrorReason('denied');
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          setGpsStatus('off');
+          setGpsErrorReason('unavailable');
+        } else {
+          setGpsStatus('off');
+          setGpsErrorReason('timeout');
         }
-        setGpsStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'off');
+        // Prompt user to turn on device GPS / location permission
+        setShowGpsPrompt(true);
       },
       {
         enableHighAccuracy: true,
@@ -317,6 +334,15 @@ export function App() {
           onEnableGps={handleEnableGps}
         />
       </div>
+
+      <PwaInstallPrompt />
+
+      <GpsPromptModal
+        isOpen={showGpsPrompt}
+        reason={gpsErrorReason}
+        onRetry={handleEnableGps}
+        onClose={() => setShowGpsPrompt(false)}
+      />
     </div>
   );
 }
