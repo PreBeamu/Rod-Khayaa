@@ -947,6 +947,10 @@ body,
   background: #fdecec;
 }
 
+.modal-icon-dark {
+  background: #2b2b2b;
+}
+
 .modal-icon-badge img {
   width: 22px;
   height: 22px;

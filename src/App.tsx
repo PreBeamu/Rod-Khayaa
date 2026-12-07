@@ -6,6 +6,10 @@ import { MapControls } from './components/MapControls';
 import { BottomSheet } from './components/BottomSheet';
 import { DriverBroadcaster } from './components/DriverBroadcaster';
 import { GpsPromptModal, type GpsErrorReason } from './components/GpsPromptModal';
+import {
+  NotificationPromptModal,
+  type NotificationHelpReason,
+} from './components/NotificationPromptModal';
 import { PwaInstallPrompt } from './components/IosInstallPrompt';
 import {
   DEFAULT_CENTER,
@@ -77,6 +81,9 @@ export function App() {
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('off');
   const [gpsErrorReason, setGpsErrorReason] = useState<GpsErrorReason>('denied');
   const [showGpsPrompt, setShowGpsPrompt] = useState(false);
+  const [notiHelpReason, setNotiHelpReason] =
+    useState<NotificationHelpReason>('denied');
+  const [showNotiPrompt, setShowNotiPrompt] = useState(false);
   const [notiPermission, setNotiPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => getNotificationPermission());
@@ -193,11 +200,26 @@ export function App() {
 
   // Enable Web Notifications from the top banner
   const handleEnableNotifications = useCallback(async () => {
+    const currentBefore = getNotificationPermission();
+    if (currentBefore === 'unsupported') {
+      setNotiPermission('unsupported');
+      setNotiHelpReason('unsupported');
+      setShowNotiPrompt(true);
+      return;
+    }
+
     const granted = await requestNotificationAccess();
     const currentPerm = getNotificationPermission();
     setNotiPermission(currentPerm);
     setNotiEnabled(granted);
     writeOptIn(STORAGE_NOTI_OPTIN, granted);
+
+    if (granted) {
+      setShowNotiPrompt(false);
+    } else if (currentPerm === 'denied') {
+      setNotiHelpReason('denied');
+      setShowNotiPrompt(true);
+    }
   }, []);
 
   // Compute live distance, directional heading check, and ETA
@@ -342,6 +364,13 @@ export function App() {
         reason={gpsErrorReason}
         onRetry={handleEnableGps}
         onClose={() => setShowGpsPrompt(false)}
+      />
+
+      <NotificationPromptModal
+        isOpen={showNotiPrompt}
+        reason={notiHelpReason}
+        onRetry={handleEnableNotifications}
+        onClose={() => setShowNotiPrompt(false)}
       />
     </div>
   );
