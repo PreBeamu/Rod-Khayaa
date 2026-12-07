@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { StyleSpecification } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+// Explicitly register the bundled Vite worker asset so MapLibre v6 can decode .pbf vector tiles in production
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import type { Coordinates, MapStyleType, TruckTelemetry, UserPosition } from '../types';
 import truckMarkerStrokeUrl from '../assets/figma/truck-marker-stroke.svg';
 import truckMarkerFillUrl from '../assets/figma/truck-marker-fill.svg';
@@ -222,7 +226,7 @@ export function TrashMap({
       style: getMapStyleSpec(mapStyle),
       center: [truck.lng, truck.lat],
       zoom: 14.5,
-      attributionControl: { compact: true },
+      attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
@@ -230,6 +234,17 @@ export function TrashMap({
 
     // Keep map North-up on mobile pinch-zoom
     map.touchZoomRotate.disableRotation();
+
+    // Info (i) attribution button: top-right on wide screens, top-left on mobile
+    const wideQuery = window.matchMedia('(min-width: 768px)');
+    let attribControl: maplibregl.AttributionControl | null = null;
+    const placeAttribution = () => {
+      if (attribControl) map.removeControl(attribControl);
+      attribControl = new maplibregl.AttributionControl({ compact: true });
+      map.addControl(attribControl, wideQuery.matches ? 'top-right' : 'top-left');
+    };
+    placeAttribution();
+    wideQuery.addEventListener('change', placeAttribution);
 
     const truckEl = createTruckElement(truck.heading);
     truckRotatorRef.current = truckEl.querySelector<HTMLElement>(
@@ -286,6 +301,7 @@ export function TrashMap({
       if (animFrameRef.current !== null) {
         window.cancelAnimationFrame(animFrameRef.current);
       }
+      wideQuery.removeEventListener('change', placeAttribution);
       userMarkerRef.current?.remove();
       truckMarker.remove();
       map.remove();

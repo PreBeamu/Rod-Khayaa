@@ -87,10 +87,20 @@ body::after {
   background: rgba(255, 255, 255, 0.72) !important;
 }
 
-/* Keep attribution above bottom safe area on mobile */
-.maplibregl-ctrl-bottom-right,
-.maplibregl-ctrl-bottom-left {
-  bottom: env(safe-area-inset-bottom, 0px) !important;
+/* Info (i) attribution button: below the top safe area; on mobile it slides
+   down under the notification banner while the banner is visible */
+.maplibregl-ctrl-top-left,
+.maplibregl-ctrl-top-right {
+  top: env(safe-area-inset-top, 0px);
+  transition: top 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.app-viewport.has-noti-banner .maplibregl-ctrl-top-left {
+  top: calc(env(safe-area-inset-top, 0px) + 76px);
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  box-shadow: var(--shadow-fab);
 }
 
 /* Prevent tapping or focus highlights on map markers */

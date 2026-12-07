@@ -284,7 +284,7 @@ export function App() {
   }
 
   return (
-    <div className="app-viewport">
+    <div className={`app-viewport ${notiEnabled ? '' : 'has-noti-banner'}`}>
       <TrashMap
         truck={truck}
         userPosition={userPosition}
