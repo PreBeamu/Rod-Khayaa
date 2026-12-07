@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rod-khayaa-pwa-v2';
+const CACHE_NAME = 'rod-khayaa-pwa-v4';
 const APP_SHELL = ['/', '/index.html', '/app-icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

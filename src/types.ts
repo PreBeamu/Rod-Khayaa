@@ -15,6 +15,6 @@ export interface UserPosition extends Coordinates {
   heading?: number | null;
 }
 
-export type MapStyleType = 'light' | 'street' | 'satellite';
+export type MapStyleType = 'street' | 'minimal' | 'satellite';
 
 export type GpsStatus = 'off' | 'requesting' | 'active' | 'denied';

@@ -1,11 +1,13 @@
 import iconBellUrl from '../assets/figma/icon-bell.svg';
 
 interface NotificationBannerProps {
+  isHidden: boolean;
   permissionState: NotificationPermission | 'unsupported';
   onEnableNotifications: () => void;
 }
 
 export function NotificationBanner({
+  isHidden,
   permissionState,
   onEnableNotifications,
 }: NotificationBannerProps) {
@@ -15,7 +17,12 @@ export function NotificationBanner({
       : 'เปิดใช้งานการอนุญาตการแจ้งเตือน';
 
   return (
-    <header className="noti-warning-banner" role="region" aria-label="การตั้งค่าการแจ้งเตือน">
+    <header
+      className={`noti-warning-banner ${isHidden ? 'is-hidden' : ''}`}
+      role="region"
+      aria-label="การตั้งค่าการแจ้งเตือน"
+      aria-hidden={isHidden}
+    >
       <div className="noti-warning-inner">
         <div className="noti-warning-labels">
           <h1 className="noti-warning-title">แจ้งเตือนเมื่อใกล้ฉัน</h1>
@@ -26,6 +33,7 @@ export function NotificationBanner({
           type="button"
           className="noti-turn-on-btn"
           onClick={onEnableNotifications}
+          tabIndex={isHidden ? -1 : 0}
           aria-label="เปิดการแจ้งเตือนเมื่อรถเก็บขยะเข้าใกล้"
         >
           <span className="cta-btn-icon-wrap">

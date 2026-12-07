@@ -32,6 +32,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -42,16 +43,18 @@ body,
   width: 100%;
   height: 100%;
   font-family: var(--font-mitr);
-  background: #ecebe6;
+  background: #ffffff;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
 
 .app-viewport {
-  position: relative;
-  width: 100vw;
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
   overflow: hidden;
 }
 
@@ -65,11 +68,6 @@ body,
   z-index: 1;
 }
 
-/* Optional 'light' pale style filter when chosen from Layer Popout */
-.trash-map-canvas.map-style-light .leaflet-tile-pane {
-  filter: grayscale(0.82) brightness(1.06) contrast(0.88);
-}
-
 .leaflet-control-attribution {
   font-size: 10px !important;
   background: rgba(255, 255, 255, 0.65) !important;
@@ -79,6 +77,8 @@ body,
 .custom-leaflet-div-icon {
   background: transparent !important;
   border: none !important;
+  pointer-events: none !important;
+  outline: none !important;
 }
 
 /* Smoothly interpolate truck position across GPS ticks unless map is actively zooming */
@@ -94,7 +94,7 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .figma-truck-arrow-rotator {
@@ -136,17 +136,18 @@ body,
   z-index: 2;
 }
 
-/* User Marker (Figma node 52:141) */
+/* User Marker (dot + "คุณ" label, arrow removed) */
 .figma-user-marker {
   position: relative;
   width: 52px;
-  height: 62px;
+  height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  pointer-events: none;
 }
 
-.figma-user-arrow {
+.figma-user-dot {
   position: absolute;
   top: 0;
   left: 50%;
@@ -155,18 +156,9 @@ body,
   display: block;
 }
 
-.figma-user-dot {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: none;
-  display: block;
-}
-
 .figma-user-pill {
   position: absolute;
-  top: 41px;
+  top: 29px;
   left: 50%;
   transform: translateX(-50%);
   width: 37px;
@@ -197,6 +189,18 @@ body,
   background: #ffffff;
   padding-top: env(safe-area-inset-top, 0px);
   box-shadow: var(--shadow-banner);
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.28s ease;
+  will-change: transform, opacity;
+}
+
+.noti-warning-banner.is-hidden {
+  transform: translateY(calc(-100% - 32px));
+  opacity: 0;
+  pointer-events: none;
 }
 
 .noti-warning-inner {
@@ -295,22 +299,23 @@ body,
 
 /* ==========================================================================
    Floating Map Action Buttons & Layer Popout Selector
+   Mobile: ~30% smaller (45px x 45px); Desktop: 58px x 58px
    ========================================================================== */
 
 .floating-controls {
   position: absolute;
-  right: 23px;
-  bottom: calc(117px + env(safe-area-inset-bottom, 0px));
+  right: 16px;
+  bottom: calc(116px + env(safe-area-inset-bottom, 0px));
   z-index: 910;
-  width: 63px;
+  width: 45px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 9px;
 }
 
 .fab-circle-btn {
-  width: 63px;
-  height: 63px;
+  width: 45px;
+  height: 45px;
   border-radius: 50px;
   border: none;
   box-shadow: var(--shadow-fab);
@@ -352,6 +357,8 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transform: scale(0.74);
+  transform-origin: center;
 }
 
 .fab-target-ring,
@@ -368,12 +375,14 @@ body,
 .fab-layers-icon {
   display: block;
   max-width: none;
+  transform: scale(0.74);
+  transform-origin: center;
 }
 
 .fab-layer-wrapper {
   position: relative;
-  width: 63px;
-  height: 63px;
+  width: 45px;
+  height: 45px;
 }
 
 /* Layer Popout Menu with 1:1 Live Map Style Thumbnails */
@@ -451,10 +460,6 @@ body,
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-.layer-thumb-img.is-light-preview {
-  filter: grayscale(0.82) brightness(1.06) contrast(0.88);
 }
 
 .layer-thumb-label {
@@ -739,6 +744,20 @@ body,
     right: 24px;
     left: auto;
     bottom: 24px;
+    width: 58px;
+    gap: 11px;
+  }
+
+  .fab-circle-btn,
+  .fab-layer-wrapper {
+    width: 58px;
+    height: 58px;
+  }
+
+  .fab-target-stack,
+  .fab-truck-icon,
+  .fab-layers-icon {
+    transform: scale(0.94);
   }
 
   .layer-popout-menu {

@@ -133,7 +133,13 @@ export function App() {
           accuracy: pos.coords.accuracy,
           heading: pos.coords.heading,
         };
-        setUserPosition(coords);
+        setUserPosition((prev) => {
+          // Ignore sub-3m stationary GPS noise so canvas circle doesn't redraw mid-pan
+          if (prev && calculateDistanceMeters(prev, coords) < 3) {
+            return prev;
+          }
+          return coords;
+        });
         setGpsStatus('active');
         writeOptIn(STORAGE_GPS_OPTIN, true);
         streamControllerRef.current?.setSimulationAnchor(coords);
@@ -288,12 +294,11 @@ export function App() {
         onMapReady={handleMapReady}
       />
 
-      {!notiEnabled && (
-        <NotificationBanner
-          permissionState={notiPermission}
-          onEnableNotifications={handleEnableNotifications}
-        />
-      )}
+      <NotificationBanner
+        isHidden={notiEnabled}
+        permissionState={notiPermission}
+        onEnableNotifications={handleEnableNotifications}
+      />
 
       <MapControls
         hasGpsAccess={gpsStatus === 'active'}
