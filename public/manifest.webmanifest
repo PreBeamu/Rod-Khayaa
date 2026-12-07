@@ -1,0 +1,19 @@
+{
+  "name": "Rod-Khayaa ติดตามรถเก็บขยะ",
+  "short_name": "รถเก็บขยะ",
+  "description": "ดูตำแหน่งรถเก็บขยะแบบเรียลไทม์และรับการแจ้งเตือนเมื่อรถเข้าใกล้คุณ",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#2d9d6f",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
