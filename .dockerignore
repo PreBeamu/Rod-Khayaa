@@ -1,0 +1,11 @@
+node_modules
+dist
+*.tsbuildinfo
+.git
+.gitignore
+*.local
+.env
+.env.*
+README.md
+hardware
+
