@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -58,7 +58,6 @@ export function PwaInstallPrompt({ suppressed = false }: PwaInstallPromptProps) 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
 
-    // Open automatically every time someone visits on mobile without having the PWA installed
     const timer = window.setTimeout(() => {
       setIsOpen(true);
     }, 450);
@@ -95,24 +94,14 @@ export function PwaInstallPrompt({ suppressed = false }: PwaInstallPromptProps) 
     ? 'วิธีติดตั้งบน iPhone / iPad'
     : 'วิธีติดตั้งลงบนมือถือ Android';
 
-  const steps: ReactNode[] = ios
+  const steps = ios
     ? [
-        <>
-          แตะปุ่ม <span className="th-keep">แชร์ (Share)</span> ที่แถบด้านล่าง
-        </>,
-        <>
-          เลือก <span className="th-keep">"เพิ่มไปยังหน้าจอโฮม"</span>{' '}
-          <span className="th-keep">(Add to Home Screen)</span>
-        </>,
+        'แตะปุ่ม แชร์ (Share) ที่แถบด้านล่าง',
+        'เลือก "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)',
       ]
     : [
-        <>
-          แตะเมนู <span className="th-keep">⋮</span> ที่มุมขวาบนของเบราว์เซอร์
-        </>,
-        <>
-          เลือก <span className="th-keep">"ติดตั้งแอป"</span> หรือ{' '}
-          <span className="th-keep">"เพิ่มลงในหน้าจอหลัก"</span>
-        </>,
+        'แตะเมนู ⋮ ที่มุมขวาบนของเบราว์เซอร์',
+        'เลือก "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"',
       ];
 
   return (
@@ -129,22 +118,18 @@ export function PwaInstallPrompt({ suppressed = false }: PwaInstallPromptProps) 
         </div>
 
         <h2 id="install-modal-title" className="modal-title">
-          ติดตั้งแอป <span className="th-keep">"รถเก็บขยะ"</span> ลงเครื่อง
+          ติดตั้งแอป "รถเก็บขยะ" ลงเครื่อง
         </h2>
         <p className="modal-desc">
-          เพิ่มแอปไว้บน<span className="th-keep">หน้าจอโฮม</span>
-          <wbr />
-          เพื่อเปิดใช้งานแบบ<span className="th-keep">เต็มหน้าจอ</span>
-          <wbr />
-          และรับ<span className="th-keep">การแจ้งเตือน</span>ได้สะดวกขึ้น
+          เพิ่มแอปไว้บนหน้าจอโฮม เพื่อเปิดใช้งานแบบเต็มหน้าจอและรับการแจ้งเตือนได้สะดวกขึ้น
         </p>
 
         {!deferredPrompt && (
           <div className="modal-guide-box">
             <p className="modal-guide-heading">{guideTitle}</p>
             <ol className="modal-guide-steps">
-              {steps.map((step, idx) => (
-                <li key={idx}>{step}</li>
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
               ))}
             </ol>
           </div>

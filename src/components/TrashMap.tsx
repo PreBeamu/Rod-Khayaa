@@ -3,13 +3,14 @@ import * as maplibregl from 'maplibre-gl';
 import type { StyleSpecification } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-
-// Explicitly register the bundled Vite worker asset so MapLibre v6 can decode .pbf vector tiles in production
-maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import type { Coordinates, MapStyleType, TruckTelemetry, UserPosition } from '../types';
+import { calculateDistanceMeters } from '../utils/geo';
 import truckMarkerStrokeUrl from '../assets/figma/truck-marker-stroke.svg';
 import truckMarkerFillUrl from '../assets/figma/truck-marker-fill.svg';
 import userDotUrl from '../assets/figma/user-dot.svg';
+
+// Explicitly register the bundled Vite worker asset so MapLibre v6 can decode .pbf vector tiles in production
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 interface TrashMapProps {
   truck: TruckTelemetry;
@@ -51,117 +52,26 @@ const SATELLITE_STYLE: StyleSpecification = {
 function getMapStyleSpec(style: MapStyleType): string | StyleSpecification {
   switch (style) {
     case 'street':
-      // High-DPI WebGL vector street map with crisp native Retina Thai labels
       return 'https://tiles.openfreemap.org/styles/liberty';
     case 'minimal':
-      // Less-detail minimalist WebGL vector map without POI clutter
       return 'https://tiles.openfreemap.org/styles/positron';
     case 'satellite':
       return SATELLITE_STYLE;
   }
 }
 
-const GEOFENCE_SOURCE_ID = 'user-geofence-source';
-const GEOFENCE_FILL_LAYER_ID = 'user-geofence-fill';
-const GEOFENCE_LINE_LAYER_ID = 'user-geofence-line';
-
 // The Figma truck arrow SVG naturally points at ~40.24° NE when unrotated (0deg).
 const SVG_NATURAL_BEARING_OFFSET = 40.24;
 
-/**
- * Generates a meter-accurate GeoJSON Polygon circle around `center` for 60fps WebGL rendering.
- */
-function buildGeofenceGeoJson(
-  center: Coordinates | null,
-  radiusMeters: number,
-  steps = 72
-): GeoJSON.FeatureCollection {
-  if (!center) {
-    return { type: 'FeatureCollection', features: [] };
-  }
-
-  const earthRadius = 6371000;
-  const latRad = (center.lat * Math.PI) / 180;
-  const lngRad = (center.lng * Math.PI) / 180;
-  const angularDist = radiusMeters / earthRadius;
-
-  const ring: Array<[number, number]> = [];
-  for (let i = 0; i <= steps; i++) {
-    const bearing = (i * 2 * Math.PI) / steps;
-    const pLat = Math.asin(
-      Math.sin(latRad) * Math.cos(angularDist) +
-        Math.cos(latRad) * Math.sin(angularDist) * Math.cos(bearing)
-    );
-    const pLng =
-      lngRad +
-      Math.atan2(
-        Math.sin(bearing) * Math.sin(angularDist) * Math.cos(latRad),
-        Math.cos(angularDist) - Math.sin(latRad) * Math.sin(pLat)
-      );
-    ring.push([(pLng * 180) / Math.PI, (pLat * 180) / Math.PI]);
-  }
-
-  return {
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        properties: {},
-        geometry: {
-          type: 'Polygon',
-          coordinates: [ring],
-        },
-      },
-    ],
-  };
-}
-
-function ensureGeofenceLayers(
-  map: maplibregl.Map,
-  userPos: UserPosition | null,
+// Web Mercator meters-per-pixel diameter for the user geofence ring
+function computeRadiusPixels(
+  lat: number,
+  zoom: number,
   radiusMeters: number
-) {
-  if (!map.isStyleLoaded()) return;
-
-  const data = buildGeofenceGeoJson(userPos, radiusMeters);
-  const existingSource = map.getSource(GEOFENCE_SOURCE_ID) as
-    | maplibregl.GeoJSONSource
-    | undefined;
-
-  if (existingSource) {
-    existingSource.setData(data);
-  } else {
-    map.addSource(GEOFENCE_SOURCE_ID, {
-      type: 'geojson',
-      data,
-    });
-  }
-
-  if (!map.getLayer(GEOFENCE_FILL_LAYER_ID)) {
-    map.addLayer({
-      id: GEOFENCE_FILL_LAYER_ID,
-      type: 'fill',
-      source: GEOFENCE_SOURCE_ID,
-      paint: {
-        'fill-color': '#7ca5c7',
-        'fill-opacity': 0.24,
-      },
-    });
-  }
-
-  if (!map.getLayer(GEOFENCE_LINE_LAYER_ID)) {
-    map.addLayer({
-      id: GEOFENCE_LINE_LAYER_ID,
-      type: 'line',
-      source: GEOFENCE_SOURCE_ID,
-      paint: {
-        'line-color': '#6ca5d6',
-        'line-width': 2,
-        'line-opacity': 0.85,
-        'line-dasharray': [3, 3],
-      },
-    });
-  }
+): number {
+  const metersPerPixel =
+    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
+  return radiusMeters / Math.max(0.01, metersPerPixel);
 }
 
 function createTruckElement(headingDeg: number): HTMLDivElement {
@@ -182,6 +92,7 @@ function createUserElement(): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'figma-user-marker';
   el.innerHTML = `
+    <div class="figma-user-area-ring"></div>
     <img class="figma-user-dot" src="${userDotUrl}" alt="" draggable="false" />
     <div class="figma-user-pill">คุณ</div>
   `;
@@ -200,11 +111,13 @@ export function TrashMap({
   const truckMarkerRef = useRef<maplibregl.Marker | null>(null);
   const truckRotatorRef = useRef<HTMLElement | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const userAreaElRef = useRef<HTMLElement | null>(null);
   const hasCenteredOnUserRef = useRef(false);
   const appliedStyleRef = useRef<MapStyleType>(mapStyle);
 
   // Smooth 60fps coordinate interpolation state for the truck marker
   const animFrameRef = useRef<number | null>(null);
+  const hasSnappedInitialTruckRef = useRef(false);
   const currentTruckCoordRef = useRef<Coordinates>({
     lat: truck.lat,
     lng: truck.lng,
@@ -216,6 +129,22 @@ export function TrashMap({
   latestUserRef.current = userPosition;
   latestTruckRef.current = truck;
   latestRadiusRef.current = proximityRadiusMeters;
+
+  const updateUserAreaPixelSize = () => {
+    const map = mapRef.current;
+    const areaEl = userAreaElRef.current;
+    const userPos = latestUserRef.current;
+    if (!map || !areaEl || !userPos) return;
+
+    const radiusPx = computeRadiusPixels(
+      userPos.lat,
+      map.getZoom(),
+      latestRadiusRef.current
+    );
+    const diameterPx = Math.round(radiusPx * 2);
+    areaEl.style.width = `${diameterPx}px`;
+    areaEl.style.height = `${diameterPx}px`;
+  };
 
   // Initialize WebGL MapLibre map once
   useEffect(() => {
@@ -258,17 +187,10 @@ export function TrashMap({
     })
       .setLngLat([truck.lng, truck.lat])
       .addTo(map);
+    truckMarker.getElement().style.zIndex = '2';
 
-    const syncLayers = () => {
-      ensureGeofenceLayers(
-        map,
-        latestUserRef.current,
-        latestRadiusRef.current
-      );
-    };
-
-    map.on('load', syncLayers);
-    map.on('style.load', syncLayers);
+    // Scale user geofence DOM ring smoothly during zoom so it stays in the exact same marker layer
+    map.on('zoom', updateUserAreaPixelSize);
 
     mapRef.current = map;
     truckMarkerRef.current = truckMarker;
@@ -302,17 +224,20 @@ export function TrashMap({
         window.cancelAnimationFrame(animFrameRef.current);
       }
       wideQuery.removeEventListener('change', placeAttribution);
+      map.off('zoom', updateUserAreaPixelSize);
       userMarkerRef.current?.remove();
       truckMarker.remove();
       map.remove();
       mapRef.current = null;
       truckMarkerRef.current = null;
       userMarkerRef.current = null;
+      userAreaElRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch WebGL style cleanly when user selects Default / Less Detail / Satellite
+  // Switch WebGL style cleanly when user selects Default / Minimal / Satellite
+  // (User marker + area ring are DOM-layered above the canvas, so they never disappear!)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || appliedStyleRef.current === mapStyle) return;
@@ -320,7 +245,8 @@ export function TrashMap({
     map.setStyle(getMapStyleSpec(mapStyle));
   }, [mapStyle]);
 
-  // Smoothly interpolate truck position at 60fps & rotate arrow
+  // Snap immediately on first real update or large location jump (> 250m);
+  // smoothly interpolate at 60fps for normal incremental pings.
   useEffect(() => {
     const marker = truckMarkerRef.current;
     if (!marker) return;
@@ -332,10 +258,21 @@ export function TrashMap({
 
     if (animFrameRef.current !== null) {
       window.cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
     }
 
-    const startLat = currentTruckCoordRef.current.lat;
-    const startLng = currentTruckCoordRef.current.lng;
+    const startCoord = currentTruckCoordRef.current;
+    const jumpDistance = calculateDistanceMeters(startCoord, truck);
+
+    if (!hasSnappedInitialTruckRef.current || jumpDistance > 250) {
+      hasSnappedInitialTruckRef.current = true;
+      currentTruckCoordRef.current = { lat: truck.lat, lng: truck.lng };
+      marker.setLngLat([truck.lng, truck.lat]);
+      return;
+    }
+
+    const startLat = startCoord.lat;
+    const startLng = startCoord.lng;
     const targetLat = truck.lat;
     const targetLng = truck.lng;
     const durationMs = 1350;
@@ -358,23 +295,25 @@ export function TrashMap({
     animFrameRef.current = window.requestAnimationFrame(step);
   }, [truck]);
 
-  // Update user marker & WebGL GPU geofence circle
+  // Render / update unified user marker + dashed geofence ring in the same DOM layer
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-
-    ensureGeofenceLayers(map, userPosition, proximityRadiusMeters);
 
     if (!userPosition) {
       if (userMarkerRef.current) {
         userMarkerRef.current.remove();
         userMarkerRef.current = null;
+        userAreaElRef.current = null;
       }
       return;
     }
 
     if (!userMarkerRef.current) {
       const userEl = createUserElement();
+      userAreaElRef.current = userEl.querySelector<HTMLElement>(
+        '.figma-user-area-ring'
+      );
       userMarkerRef.current = new maplibregl.Marker({
         element: userEl,
         anchor: 'top-left',
@@ -382,9 +321,12 @@ export function TrashMap({
       })
         .setLngLat([userPosition.lng, userPosition.lat])
         .addTo(map);
+      userMarkerRef.current.getElement().style.zIndex = '1';
     } else {
       userMarkerRef.current.setLngLat([userPosition.lng, userPosition.lat]);
     }
+
+    updateUserAreaPixelSize();
 
     if (!hasCenteredOnUserRef.current) {
       hasCenteredOnUserRef.current = true;
@@ -399,6 +341,7 @@ export function TrashMap({
         duration: 500,
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userPosition, proximityRadiusMeters]);
 
   return <div ref={containerRef} className="trash-map-canvas" />;

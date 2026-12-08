@@ -146,7 +146,7 @@ body,
   z-index: 2;
 }
 
-/* User Marker (dot + "คุณ" pill, arrow removed) */
+/* User Marker (dot + "คุณ" pill + unified geofence ring in same DOM layer) */
 .figma-user-marker {
   position: relative;
   width: 52px;
@@ -157,6 +157,17 @@ body,
   pointer-events: none;
 }
 
+.figma-user-area-ring {
+  position: absolute;
+  left: 26px;
+  top: 15px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(124, 165, 199, 0.24);
+  border: 2px dashed rgba(108, 165, 214, 0.85);
+  pointer-events: none;
+}
+
 .figma-user-dot {
   position: absolute;
   top: 0;
@@ -164,6 +175,7 @@ body,
   transform: translateX(-50%);
   max-width: none;
   display: block;
+  z-index: 1;
 }
 
 .figma-user-pill {
@@ -184,6 +196,7 @@ body,
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.16);
+  z-index: 1;
 }
 
 /* ==========================================================================
@@ -961,20 +974,13 @@ body,
   font-size: 20px;
   font-weight: 500;
   color: #1c1c1c;
-  text-wrap: balance;
-  word-break: normal;
-  overflow-wrap: break-word;
 }
 
 .modal-desc {
   margin: 0 0 14px;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: #555555;
-  text-wrap: pretty;
-  word-break: normal;
-  overflow-wrap: break-word;
-  line-break: strict;
 }
 
 .modal-guide-box {
@@ -990,26 +996,17 @@ body,
   font-size: 13.5px;
   font-weight: 500;
   color: #222222;
-  text-wrap: balance;
 }
 
 .modal-guide-steps {
   margin: 0;
   padding-left: 18px;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: #4f4f4f;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  text-wrap: pretty;
-  word-break: normal;
-  overflow-wrap: break-word;
-  line-break: strict;
-}
-
-.th-keep {
-  white-space: nowrap;
+  gap: 5px;
 }
 
 .modal-app-badge {
