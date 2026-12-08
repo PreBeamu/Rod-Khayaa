@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import iconBellUrl from '../assets/figma/icon-bell.svg';
 
 export type NotificationHelpReason = 'denied' | 'unsupported';
@@ -11,14 +12,20 @@ interface NotificationPromptModalProps {
 
 function getPlatformSteps(reason: NotificationHelpReason): {
   title: string;
-  steps: string[];
+  steps: ReactNode[];
 } {
   if (typeof navigator === 'undefined') {
     return {
       title: 'วิธีเปิดการแจ้งเตือน',
       steps: [
-        'เปิดการตั้งค่าเว็บไซต์ในเบราว์เซอร์ แล้วเปลี่ยนสิทธิ์ "การแจ้งเตือน" เป็น อนุญาต (Allow)',
-        'กด "ลองอีกครั้ง" หรือรีเฟรชหน้าเว็บ',
+        <>
+          เปิด<span className="th-keep">การตั้งค่าเว็บไซต์</span>ในเบราว์เซอร์{' '}
+          <wbr />
+          แล้วเปลี่ยนสิทธิ์ <span className="th-keep">"การแจ้งเตือน"</span> เป็นอนุญาต
+        </>,
+        <>
+          กด <span className="th-keep">"ลองอีกครั้ง"</span> หรือรีเฟรชหน้าเว็บ
+        </>,
       ],
     };
   }
@@ -33,8 +40,16 @@ function getPlatformSteps(reason: NotificationHelpReason): {
     return {
       title: 'วิธีเปิดการแจ้งเตือนบน iPhone / iPad',
       steps: [
-        'แตะปุ่ม แชร์ (Share) ด้านล่าง แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)',
-        'เปิดแอป "รถเก็บขยะ" จากหน้าจอโฮม แล้วกด "เปิด" การแจ้งเตือนอีกครั้ง',
+        <>
+          แตะปุ่ม <span className="th-keep">แชร์ (Share)</span> ด้านล่าง{' '}
+          <wbr />
+          แล้วเลือก <span className="th-keep">"เพิ่มไปยังหน้าจอโฮม"</span>
+        </>,
+        <>
+          เปิดแอป <span className="th-keep">"รถเก็บขยะ"</span> จากหน้าจอโฮม{' '}
+          <wbr />
+          แล้วกด <span className="th-keep">"เปิด"</span> การแจ้งเตือนอีกครั้ง
+        </>,
       ],
     };
   }
@@ -43,8 +58,16 @@ function getPlatformSteps(reason: NotificationHelpReason): {
     return {
       title: 'วิธีเปิดการแจ้งเตือนบน iPhone / iPad',
       steps: [
-        'เปิด การตั้งค่า (Settings) → การแจ้งเตือน (Notifications) → เลือก "รถเก็บขยะ"',
-        'เปิด "อนุญาตการแจ้งเตือน" แล้วกลับมาที่แอปเพื่อกด "ลองอีกครั้ง"',
+        <>
+          เปิด <span className="th-keep">การตั้งค่า (Settings)</span> →{' '}
+          <span className="th-keep">การแจ้งเตือน</span> → เลือก{' '}
+          <span className="th-keep">"รถเก็บขยะ"</span>
+        </>,
+        <>
+          เปิด <span className="th-keep">"อนุญาตการแจ้งเตือน"</span>{' '}
+          <wbr />
+          แล้วกลับมาที่แอปเพื่อกด <span className="th-keep">"ลองอีกครั้ง"</span>
+        </>,
       ],
     };
   }
@@ -53,8 +76,16 @@ function getPlatformSteps(reason: NotificationHelpReason): {
     return {
       title: 'วิธีเปิดการแจ้งเตือนบน Android',
       steps: [
-        'แตะไอคอนรูปกุญแจหรือตั้งค่าข้างแถบ URL ด้านบน (หรือกดค้างที่ไอคอนแอป → ข้อมูลแอป)',
-        'เลือก สิทธิ์ (Permissions) → การแจ้งเตือน (Notifications) → เปลี่ยนเป็น "อนุญาต"',
+        <>
+          แตะไอคอนรูปกุญแจข้างแถบ URL{' '}
+          <wbr />
+          (หรือกดค้างที่ไอคอนแอป → <span className="th-keep">ข้อมูลแอป</span>)
+        </>,
+        <>
+          เลือก <span className="th-keep">สิทธิ์ (Permissions)</span> →{' '}
+          <span className="th-keep">การแจ้งเตือน</span> → เปลี่ยนเป็น{' '}
+          <span className="th-keep">"อนุญาต"</span>
+        </>,
       ],
     };
   }
@@ -62,8 +93,14 @@ function getPlatformSteps(reason: NotificationHelpReason): {
   return {
     title: 'วิธีเปิดการแจ้งเตือนบนเบราว์เซอร์',
     steps: [
-      'คลิกไอคอนรูปกุญแจหรือตั้งค่าข้างแถบ URL ด้านบน',
-      'เปลี่ยนสิทธิ์ "การแจ้งเตือน (Notifications)" เป็น อนุญาต (Allow) แล้วกด "ลองอีกครั้ง"',
+      <>
+        คลิกไอคอนรูปกุญแจหรือตั้งค่าข้างแถบ URL ด้านบน
+      </>,
+      <>
+        เปลี่ยนสิทธิ์ <span className="th-keep">"การแจ้งเตือน (Notifications)"</span>{' '}
+        <wbr />
+        เป็นอนุญาต แล้วกด <span className="th-keep">"ลองอีกครั้ง"</span>
+      </>,
     ],
   };
 }
@@ -83,10 +120,20 @@ export function NotificationPromptModal({
       ? 'เบราว์เซอร์ยังไม่รองรับการแจ้งเตือน'
       : 'การแจ้งเตือนถูกปิดกั้นไว้';
 
-  const summary =
-    reason === 'unsupported'
-      ? 'บน iPhone / iPad ต้องเปิดแอปผ่านหน้าจอโฮมจึงจะรับการแจ้งเตือนได้'
-      : 'คุณเคยปฏิเสธสิทธิ์การแจ้งเตือนไว้ เบราว์เซอร์จึงไม่แสดงหน้าต่างขอสิทธิ์ซ้ำ';
+  const summary: ReactNode =
+    reason === 'unsupported' ? (
+      <>
+        บน iPhone / iPad ต้องเปิดแอปผ่าน<span className="th-keep">หน้าจอโฮม</span>
+        <wbr />
+        จึงจะรับ<span className="th-keep">การแจ้งเตือน</span>ได้
+      </>
+    ) : (
+      <>
+        คุณเคยปฏิเสธ<span className="th-keep">สิทธิ์การแจ้งเตือน</span>ไว้{' '}
+        <wbr />
+        เบราว์เซอร์จึงไม่แสดงหน้าต่างขอสิทธิ์ซ้ำ
+      </>
+    );
 
   return (
     <div
@@ -109,8 +156,8 @@ export function NotificationPromptModal({
         <div className="modal-guide-box">
           <p className="modal-guide-heading">{guideTitle}</p>
           <ol className="modal-guide-steps">
-            {steps.map((step) => (
-              <li key={step}>{step}</li>
+            {steps.map((step, idx) => (
+              <li key={idx}>{step}</li>
             ))}
           </ol>
         </div>

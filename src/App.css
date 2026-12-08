@@ -961,13 +961,20 @@ body,
   font-size: 20px;
   font-weight: 500;
   color: #1c1c1c;
+  text-wrap: balance;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .modal-desc {
   margin: 0 0 14px;
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: #555555;
+  text-wrap: pretty;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-break: strict;
 }
 
 .modal-guide-box {
@@ -983,17 +990,47 @@ body,
   font-size: 13.5px;
   font-weight: 500;
   color: #222222;
+  text-wrap: balance;
 }
 
 .modal-guide-steps {
   margin: 0;
   padding-left: 18px;
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: #4f4f4f;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+  text-wrap: pretty;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-break: strict;
+}
+
+.th-keep {
+  white-space: nowrap;
+}
+
+.modal-app-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  margin: 0 auto 12px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.modal-app-badge img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.modal-btn-green {
+  background: var(--color-brand-green);
+  box-shadow: 0 4px 12px rgba(45, 157, 111, 0.28);
 }
 
 .modal-actions {
@@ -1022,6 +1059,11 @@ body,
   background: var(--color-blue-cta);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(16, 135, 232, 0.28);
+}
+
+.modal-btn-primary.modal-btn-green {
+  background: var(--color-brand-green);
+  box-shadow: 0 4px 12px rgba(45, 157, 111, 0.28);
 }
 
 /* Android / Chromium Quick Install Pill */

@@ -357,7 +357,7 @@ export function App() {
         />
       </div>
 
-      <PwaInstallPrompt />
+      <PwaInstallPrompt suppressed={showGpsPrompt || showNotiPrompt} />
 
       <GpsPromptModal
         isOpen={showGpsPrompt}

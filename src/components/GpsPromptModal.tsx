@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import iconLocationArrowUrl from '../assets/figma/icon-location-arrow.svg';
 
 export type GpsErrorReason = 'denied' | 'unavailable' | 'timeout' | 'unsupported';
@@ -9,13 +10,22 @@ interface GpsPromptModalProps {
   onClose: () => void;
 }
 
-function getPlatformHint(): { title: string; steps: string[] } {
+function getPlatformHint(): { title: string; steps: ReactNode[] } {
   if (typeof navigator === 'undefined') {
     return {
       title: 'วิธีเปิดใช้งาน GPS',
       steps: [
-        'เปิดบริการตำแหน่ง (Location / GPS) ในการตั้งค่าอุปกรณ์',
-        'อนุญาตสิทธิ์ตำแหน่งให้กับเบราว์เซอร์ แล้วกด "ลองอีกครั้ง"',
+        <>
+          เปิด<span className="th-keep">บริการตำแหน่ง</span>{' '}
+          <span className="th-keep">(Location / GPS)</span>{' '}
+          <wbr />
+          ในการตั้งค่าอุปกรณ์
+        </>,
+        <>
+          อนุญาต<span className="th-keep">สิทธิ์ตำแหน่ง</span>ให้เบราว์เซอร์{' '}
+          <wbr />
+          แล้วกด <span className="th-keep">"ลองอีกครั้ง"</span>
+        </>,
       ],
     };
   }
@@ -30,8 +40,19 @@ function getPlatformHint(): { title: string; steps: string[] } {
     return {
       title: 'วิธีเปิด GPS บน iPhone / iPad',
       steps: [
-        'ไปที่ การตั้งค่า (Settings) → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่งที่ตั้ง แล้วเปิดใช้งาน',
-        'ตรวจสอบให้แน่ใจว่า Safari Websites ถูกตั้งเป็น "ในขณะที่ใช้งานแอป" แล้วกดลองอีกครั้ง',
+        <>
+          ไปที่ <span className="th-keep">การตั้งค่า (Settings)</span> →{' '}
+          <span className="th-keep">ความเป็นส่วนตัว</span>
+          <wbr />
+          <span className="th-keep">และความปลอดภัย</span> →{' '}
+          <span className="th-keep">บริการหาตำแหน่งที่ตั้ง</span> แล้วเปิดใช้งาน
+        </>,
+        <>
+          ตั้งค่า Safari Websites เป็น{' '}
+          <span className="th-keep">"ในขณะที่ใช้งานแอป"</span>{' '}
+          <wbr />
+          แล้วกด<span className="th-keep">ลองอีกครั้ง</span>
+        </>,
       ],
     };
   }
@@ -40,8 +61,16 @@ function getPlatformHint(): { title: string; steps: string[] } {
     return {
       title: 'วิธีเปิด GPS บน Android',
       steps: [
-        'ปัดแถบควบคุมด้านบนลง แล้วเปิด "ตำแหน่งที่ตั้ง (Location / GPS)" ของเครื่อง',
-        'แตะไอคอนรูปกุญแจ/ตั้งค่าข้างแถบ URL ด้านบน → สิทธิ์ → เปิด "ตำแหน่งที่ตั้ง" แล้วกดลองอีกครั้ง',
+        <>
+          ปัดแถบควบคุมด้านบนลง แล้วเปิด{' '}
+          <span className="th-keep">"ตำแหน่งที่ตั้ง (GPS)"</span> ของเครื่อง
+        </>,
+        <>
+          แตะไอคอนรูปกุญแจข้างแถบ URL → <span className="th-keep">สิทธิ์</span>{' '}
+          → เปิด <span className="th-keep">"ตำแหน่งที่ตั้ง"</span>{' '}
+          <wbr />
+          แล้วกด<span className="th-keep">ลองอีกครั้ง</span>
+        </>,
       ],
     };
   }
@@ -49,8 +78,16 @@ function getPlatformHint(): { title: string; steps: string[] } {
   return {
     title: 'วิธีเปิดใช้งานตำแหน่งบนอุปกรณ์',
     steps: [
-      'เปิดบริการตำแหน่ง (Location Services) ในการตั้งค่าของระบบ',
-      'คลิกไอคอนรูปกุญแจ/ตั้งค่าข้างแถบ URL ของเบราว์เซอร์ แล้วอนุญาต "ตำแหน่งที่ตั้ง"',
+      <>
+        เปิด<span className="th-keep">บริการตำแหน่ง (Location)</span>{' '}
+        <wbr />
+        ในการตั้งค่าของระบบ
+      </>,
+      <>
+        คลิกไอคอนรูปกุญแจข้างแถบ URL{' '}
+        <wbr />
+        แล้วอนุญาต <span className="th-keep">"ตำแหน่งที่ตั้ง"</span>
+      </>,
     ],
   };
 }
@@ -74,14 +111,32 @@ export function GpsPromptModal({
           ? 'เบราว์เซอร์ไม่รองรับ GPS'
           : 'กรุณาเปิดสิทธิ์ตำแหน่งและ GPS';
 
-  const summary =
-    reason === 'unavailable'
-      ? 'อุปกรณ์ของคุณอาจปิด GPS อยู่ จึงไม่สามารถระบุตำแหน่งบนแผนที่ได้'
-      : reason === 'timeout'
-        ? 'ไม่สามารถจับสัญญาณตำแหน่งได้ในขณะนี้ กรุณาตรวจสอบว่าเปิด GPS บนเครื่องแล้ว'
-        : reason === 'unsupported'
-          ? 'กรุณาเปิดลิงก์นี้ใน Safari หรือ Chrome เพื่อใช้งานระบบติดตามตำแหน่ง'
-          : 'ระบบถูกปฏิเสธการเข้าถึงตำแหน่ง หรือ GPS บนเครื่องถูกปิดอยู่';
+  const summary: ReactNode =
+    reason === 'unavailable' ? (
+      <>
+        อุปกรณ์ของคุณอาจปิด GPS อยู่{' '}
+        <wbr />
+        จึงไม่สามารถระบุตำแหน่ง<span className="th-keep">บนแผนที่</span>ได้
+      </>
+    ) : reason === 'timeout' ? (
+      <>
+        ไม่สามารถจับ<span className="th-keep">สัญญาณตำแหน่ง</span>ได้ในขณะนี้{' '}
+        <wbr />
+        กรุณาตรวจสอบว่าเปิด GPS บนเครื่องแล้ว
+      </>
+    ) : reason === 'unsupported' ? (
+      <>
+        กรุณาเปิดลิงก์นี้ใน Safari หรือ Chrome{' '}
+        <wbr />
+        เพื่อใช้งานระบบ<span className="th-keep">ติดตามตำแหน่ง</span>
+      </>
+    ) : (
+      <>
+        ระบบถูกปฏิเสธ<span className="th-keep">การเข้าถึงตำแหน่ง</span>{' '}
+        <wbr />
+        หรือ GPS บนเครื่องถูกปิดอยู่
+      </>
+    );
 
   return (
     <div
@@ -104,8 +159,8 @@ export function GpsPromptModal({
         <div className="modal-guide-box">
           <p className="modal-guide-heading">{guideTitle}</p>
           <ol className="modal-guide-steps">
-            {steps.map((step) => (
-              <li key={step}>{step}</li>
+            {steps.map((step, idx) => (
+              <li key={idx}>{step}</li>
             ))}
           </ol>
         </div>
