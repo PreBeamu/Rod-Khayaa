@@ -323,7 +323,11 @@ export function App() {
   }
 
   return (
-    <div className={`app-viewport ${notiEnabled ? '' : 'has-noti-banner'}`}>
+    <div
+      className={`app-viewport fixed inset-0 w-full h-full overflow-hidden ${
+        notiEnabled ? '' : 'has-noti-banner'
+      }`}
+    >
       <TrashMap
         truck={truck}
         userPosition={userPosition}
@@ -341,7 +345,7 @@ export function App() {
         onSelectMapStyle={handleSelectMapStyle}
       />
 
-      <div className="sheets-stack-container">
+      <div className="contents md:absolute md:left-6 md:bottom-6 md:w-[384px] md:z-[900] md:flex md:flex-col md:gap-3 md:pointer-events-none">
         <NotificationBanner
           isHidden={notiEnabled}
           permissionState={notiPermission}

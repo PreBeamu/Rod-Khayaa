@@ -26,7 +26,10 @@ const STYLE_OPTIONS: Array<{ id: MapStyleType; label: string }> = [
  * Converts lat/lng into slippy-map tile coordinates (z/x/y) so each 1:1 layer preview
  * shows an authentic thumbnail of the user's current map region.
  */
-function latLngToTile(coords: Coordinates, zoom: number): { z: number; x: number; y: number } {
+function latLngToTile(
+  coords: Coordinates,
+  zoom: number
+): { z: number; x: number; y: number } {
   const n = 2 ** zoom;
   const x = Math.floor(((coords.lng + 180) / 360) * n);
   const latRad = (coords.lat * Math.PI) / 180;
@@ -35,6 +38,9 @@ function latLngToTile(coords: Coordinates, zoom: number): { z: number; x: number
   );
   return { z: zoom, x, y };
 }
+
+const fabBaseClass =
+  'w-[45px] h-[45px] md:w-[58px] md:h-[58px] rounded-full border-0 shadow-fab hover:shadow-fab-hover hover:-translate-y-px active:scale-95 flex items-center justify-center cursor-pointer p-0 transition-[transform,background-color,box-shadow] duration-150';
 
 export function MapControls({
   hasGpsAccess,
@@ -56,7 +62,6 @@ export function MapControls({
     } satisfies Record<MapStyleType, string>;
   }, [previewCenter]);
 
-  // Close popout when clicking outside
   useEffect(() => {
     if (!layerMenuOpen) return;
 
@@ -78,22 +83,26 @@ export function MapControls({
   }, [layerMenuOpen]);
 
   return (
-    <div className="floating-controls" role="toolbar" aria-label="ควบคุมแผนที่">
+    <div
+      className="absolute right-4 bottom-[calc(116px+env(safe-area-inset-bottom,0px))] z-[910] w-[45px] flex flex-col gap-[9px] md:right-6 md:left-auto md:bottom-6 md:w-[58px] md:gap-[11px]"
+      role="toolbar"
+      aria-label="ควบคุมแผนที่"
+    >
       <button
         type="button"
-        className={`fab-circle-btn ${hasGpsAccess ? 'fab-white' : 'fab-danger'}`}
+        className={`${fabBaseClass} ${hasGpsAccess ? 'bg-white' : 'bg-danger'}`}
         onClick={onCenterUserOrEnableGps}
         title={hasGpsAccess ? 'ไปยังตำแหน่งของคุณ' : 'เปิดใช้งานตำแหน่งของคุณ'}
         aria-label={hasGpsAccess ? 'ไปยังตำแหน่งของคุณ' : 'เปิดใช้งานตำแหน่งของคุณ'}
       >
-        <span className="fab-target-stack">
+        <span className="relative w-[27px] h-[27px] inline-flex items-center justify-center scale-[0.74] md:scale-[0.94] origin-center">
           <img
-            className="fab-target-ring"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 block max-w-none"
             src={hasGpsAccess ? iconTargetDarkUrl : iconTargetLightUrl}
             alt=""
           />
           <img
-            className="fab-target-dot"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 block max-w-none"
             src={hasGpsAccess ? iconTargetDotDarkUrl : iconTargetDotLightUrl}
             alt=""
           />
@@ -102,29 +111,48 @@ export function MapControls({
 
       <button
         type="button"
-        className="fab-circle-btn fab-white"
+        className={`${fabBaseClass} bg-white`}
         onClick={onCenterTruck}
         title="ไปยังตำแหน่งรถเก็บขยะ"
         aria-label="ไปยังตำแหน่งรถเก็บขยะ"
       >
-        <img className="fab-truck-icon" src={iconTruckBtnUrl} alt="" />
+        <img
+          className="block max-w-none scale-[0.74] md:scale-[0.94] origin-center"
+          src={iconTruckBtnUrl}
+          alt=""
+        />
       </button>
 
-      <div className="fab-layer-wrapper" ref={layerGroupRef}>
+      <div
+        className="relative w-[45px] h-[45px] md:w-[58px] md:h-[58px]"
+        ref={layerGroupRef}
+      >
         <button
           type="button"
-          className={`fab-circle-btn fab-white ${layerMenuOpen ? 'is-open' : ''}`}
+          className={`${fabBaseClass} bg-white ${
+            layerMenuOpen
+              ? '!shadow-[0_0_0_2.5px_#2d9d6f,0_10px_26px_rgba(0,0,0,0.24)]'
+              : ''
+          }`}
           onClick={() => setLayerMenuOpen((open) => !open)}
           aria-expanded={layerMenuOpen}
           aria-haspopup="menu"
           title="เลือกรูปแบบแผนที่"
           aria-label="เลือกรูปแบบแผนที่"
         >
-          <img className="fab-layers-icon" src={iconLayersUrl} alt="" />
+          <img
+            className="block max-w-none scale-[0.74] md:scale-[0.94] origin-center"
+            src={iconLayersUrl}
+            alt=""
+          />
         </button>
 
         {layerMenuOpen && (
-          <div className="layer-popout-menu" role="menu" aria-label="รูปแบบแผนที่">
+          <div
+            className="absolute right-[calc(100%+12px)] bottom-0 bg-white rounded-[18px] px-3 py-2.5 flex flex-row items-start gap-2.5 shadow-sheet animate-[popoutFadeIn_0.14s_ease-out]"
+            role="menu"
+            aria-label="รูปแบบแผนที่"
+          >
             {STYLE_OPTIONS.map((opt) => {
               const active = mapStyle === opt.id;
               return (
@@ -133,21 +161,35 @@ export function MapControls({
                   type="button"
                   role="menuitemradio"
                   aria-checked={active}
-                  className={`layer-thumb-card ${active ? 'is-active' : ''}`}
+                  className="border-0 bg-transparent p-0 flex flex-col items-center gap-1.5 cursor-pointer text-[#444444] transition-transform duration-150 hover:-translate-y-px active:scale-95"
                   onClick={() => {
                     onSelectMapStyle(opt.id);
                     setLayerMenuOpen(false);
                   }}
                 >
-                  <span className="layer-thumb-frame">
+                  <span
+                    className={`w-[66px] h-[66px] aspect-square rounded-[13px] overflow-hidden block bg-[#e9ece8] transition-[border-color,box-shadow] duration-150 ${
+                      active
+                        ? 'border-[2.5px] border-brand-green shadow-[0_0_0_2px_rgba(45,157,111,0.22),0_4px_10px_rgba(0,0,0,0.12)]'
+                        : 'border-[2.5px] border-black/[0.08] shadow-[0_2px_6px_rgba(0,0,0,0.08)]'
+                    }`}
+                  >
                     <img
                       src={previewUrls[opt.id]}
                       alt=""
-                      className="layer-thumb-img"
+                      className="w-full h-full object-cover block"
                       loading="lazy"
                     />
                   </span>
-                  <span className="layer-thumb-label">{opt.label}</span>
+                  <span
+                    className={`text-[13px] leading-[1.1] whitespace-nowrap ${
+                      active
+                        ? 'text-[#0d5a3e] font-medium'
+                        : 'text-[#4a4a4a] font-normal'
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
                 </button>
               );
             })}

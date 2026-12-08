@@ -100,20 +100,33 @@ export function DriverBroadcaster() {
   };
 
   return (
-    <main className="driver-mode-screen">
-      <div className="driver-card">
-        <img src="/app-icon.svg" alt="" className="driver-app-logo" />
-        <h1 className="driver-title">โหมดคนขับรถเก็บขยะ</h1>
-        <p className="driver-status">{statusMsg}</p>
-        <p className="driver-meta">ส่งพิกัดสำเร็จ: {pingCount} ครั้ง (ไม่ใช้ฐานข้อมูล)</p>
+    <main className="min-h-[100dvh] flex items-center justify-center p-6 bg-[#f4f6f4]">
+      <div className="w-full max-w-[384px] bg-white rounded-[20px] px-6 py-7 text-center shadow-[0_8px_24px_rgba(0,0,0,0.07)]">
+        <img
+          src="/app-icon.svg"
+          alt=""
+          className="w-[84px] h-[84px] rounded-[20px] mx-auto mb-3"
+        />
+        <h1 className="m-0 mb-2 text-[24px] font-medium text-[#1c1c1c]">
+          โหมดคนขับรถเก็บขยะ
+        </h1>
+        <p className="m-0 mb-1.5 text-[15px] text-[#555555]">{statusMsg}</p>
+        <p className="m-0 mb-5 text-[13px] text-[#888888]">
+          ส่งพิกัดสำเร็จ: {pingCount} ครั้ง (ไม่ใช้ฐานข้อมูล)
+        </p>
         <button
           type="button"
-          className={`driver-toggle-btn ${broadcasting ? 'is-active' : ''}`}
+          className={`w-full h-[52px] border-0 rounded-full text-white text-[18px] font-medium cursor-pointer ${
+            broadcasting ? 'bg-danger' : 'bg-brand-green'
+          }`}
           onClick={toggleBroadcast}
         >
           {broadcasting ? 'หยุดส่งตำแหน่ง' : 'เริ่มแชร์ตำแหน่งรถเก็บขยะ'}
         </button>
-        <a href="/" className="driver-back-link">
+        <a
+          href="/"
+          className="inline-block mt-4 text-blue-cta text-[15px] no-underline"
+        >
           กลับไปยังหน้าแผนที่ผู้ใช้
         </a>
       </div>

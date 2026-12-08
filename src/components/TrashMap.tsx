@@ -76,25 +76,25 @@ function computeRadiusPixels(
 
 function createTruckElement(headingDeg: number): HTMLDivElement {
   const el = document.createElement('div');
-  el.className = 'figma-truck-marker';
+  el.className = 'relative w-[80px] h-[82px] flex flex-col items-center pointer-events-none';
   const rotation = (headingDeg - SVG_NATURAL_BEARING_OFFSET).toFixed(2);
   el.innerHTML = `
-    <div class="figma-truck-arrow-rotator" style="transform: rotate(${rotation}deg);">
-      <img class="figma-truck-stroke" src="${truckMarkerStrokeUrl}" alt="" draggable="false" />
-      <img class="figma-truck-fill" src="${truckMarkerFillUrl}" alt="" draggable="false" />
+    <div class="figma-truck-arrow-rotator relative w-[58px] h-[61px] flex items-center justify-center transition-transform duration-500 ease-out will-change-transform" style="transform: rotate(${rotation}deg);">
+      <img class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-none block" src="${truckMarkerStrokeUrl}" alt="" draggable="false" />
+      <img class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-none block" src="${truckMarkerFillUrl}" alt="" draggable="false" />
     </div>
-    <div class="figma-truck-pill">รถเก็บขยะ</div>
+    <div class="-mt-[5px] w-[70px] h-[18px] rounded-full bg-truck-badge text-white text-[13px] font-medium leading-none flex items-center justify-center shadow-[0_2px_4px_rgba(0,0,0,0.16)] z-[2]">รถเก็บขยะ</div>
   `;
   return el;
 }
 
 function createUserElement(): HTMLDivElement {
   const el = document.createElement('div');
-  el.className = 'figma-user-marker';
+  el.className = 'relative w-[52px] h-[48px] flex flex-col items-center pointer-events-none';
   el.innerHTML = `
-    <div class="figma-user-area-ring"></div>
-    <img class="figma-user-dot" src="${userDotUrl}" alt="" draggable="false" />
-    <div class="figma-user-pill">คุณ</div>
+    <div class="figma-user-area-ring absolute left-[26px] top-[15px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#7ca5c7]/24 border-2 border-dashed border-[#6ca5d6]/85 pointer-events-none"></div>
+    <img class="absolute top-0 left-1/2 -translate-x-1/2 max-w-none block z-[1]" src="${userDotUrl}" alt="" draggable="false" />
+    <div class="absolute top-[29px] left-1/2 -translate-x-1/2 w-[37px] h-[18px] rounded-full bg-user-badge text-white text-[13px] font-medium leading-none flex items-center justify-center shadow-[0_2px_4px_rgba(0,0,0,0.16)] z-[1]">คุณ</div>
   `;
   return el;
 }
@@ -344,5 +344,5 @@ export function TrashMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userPosition, proximityRadiusMeters]);
 
-  return <div ref={containerRef} className="trash-map-canvas" />;
+  return <div ref={containerRef} className="absolute inset-0 w-full h-full z-[1]" />;
 }
