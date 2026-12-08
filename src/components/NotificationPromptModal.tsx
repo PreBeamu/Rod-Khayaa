@@ -59,7 +59,7 @@ function getPlatformSteps(reason: NotificationHelpReason): {
     return {
       title: 'วิธีเปิดการแจ้งเตือนบน Android',
       steps: [
-        'แตะไอคอนรูปกุญแจหรือการตั้งค่าข้างแถบ URL',
+        'แตะไอคอนรูปกุญแจข้างแถบ URL',
         'เลือก "สิทธิ์" (Permissions)',
         'เลือก "การแจ้งเตือน" (Notifications)',
         'กดเปิดอนุญาตการแจ้งเตือน',
@@ -96,7 +96,7 @@ export function NotificationPromptModal({
   const summary =
     reason === 'unsupported'
       ? 'บน iPhone / iPad ต้องเปิดแอป\nจากหน้าจอโฮมจึงจะแจ้งเตือนได้'
-      : 'ระบบปฏิเสธการแจ้งเตือน หรือ การแจ้งเตือนปิดอยู่';
+      : 'ระบบปฏิเสธการแจ้งเตือน\nหรือการแจ้งเตือนปิดอยู่';
 
   return (
     <div
