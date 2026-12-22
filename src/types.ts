@@ -7,7 +7,7 @@ export interface TruckTelemetry extends Coordinates {
   heading: number; // Compass degrees: 0 = North, 90 = East, 180 = South, 270 = West
   speedMps: number; // Meters per second
   updatedAt: number;
-  source: 'esp8266' | 'live' | 'simulation';
+  source: 'esp8266';
 }
 
 export interface UserPosition extends Coordinates {

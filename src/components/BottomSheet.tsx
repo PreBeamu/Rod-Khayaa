@@ -7,6 +7,7 @@ import truckShadowUrl from '../assets/figma/truck-shadow.svg';
 
 interface BottomSheetProps {
   gpsStatus: GpsStatus;
+  hasTruckSignal: boolean;
   isHeadingTowardUser: boolean;
   etaText: string;
   distanceText: string;
@@ -18,6 +19,7 @@ const wrapperClass =
 
 export function BottomSheet({
   gpsStatus,
+  hasTruckSignal,
   isHeadingTowardUser,
   etaText,
   distanceText,
@@ -74,34 +76,49 @@ export function BottomSheet({
 
       <div className="relative w-full h-[87px] shadow-sheet overflow-hidden bg-white rounded-[4px_15px_15px_15px] px-[15px] py-3 flex items-center">
         <div className="relative z-[2] flex flex-col justify-center max-w-[calc(100%-96px)]">
-          {isHeadingTowardUser ? (
-            <div className="flex items-center gap-2.5 pl-1">
-              <img
-                className="block shrink-0 max-w-none"
-                src={iconHourglassUrl}
-                alt=""
-              />
-              <span className="text-[clamp(20px,5.8vw,24px)] font-medium text-orange leading-[1.2] whitespace-nowrap">
-                {etaText}
-              </span>
-            </div>
+          {!hasTruckSignal ? (
+            <>
+              <div className="flex items-center gap-2 pl-0.5">
+                <span className="text-[clamp(18px,5vw,21px)] font-medium text-[#444444] leading-[1.2] whitespace-nowrap">
+                  รอสัญญาณจากรถ
+                </span>
+              </div>
+              <p className="mt-0.5 mb-0 text-[clamp(13.5px,3.7vw,15px)] font-medium text-black/50 leading-[1.25] whitespace-nowrap">
+                ยังไม่มีพิกัดจากรถเก็บขยะ
+              </p>
+            </>
           ) : (
-            <div className="flex items-center gap-[5px]">
-              <img
-                className="block shrink-0 max-w-none"
-                src={iconNotComingUrl}
-                alt=""
-              />
-              <span className="text-[clamp(17.5px,4.9vw,21px)] font-medium text-danger leading-[1.2] whitespace-nowrap">
-                ไม่ได้กำลังมาทางคุณ
-              </span>
-            </div>
-          )}
+            <>
+              {isHeadingTowardUser ? (
+                <div className="flex items-center gap-2.5 pl-1">
+                  <img
+                    className="block shrink-0 max-w-none"
+                    src={iconHourglassUrl}
+                    alt=""
+                  />
+                  <span className="text-[clamp(20px,5.8vw,24px)] font-medium text-orange leading-[1.2] whitespace-nowrap">
+                    {etaText}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-[5px]">
+                  <img
+                    className="block shrink-0 max-w-none"
+                    src={iconNotComingUrl}
+                    alt=""
+                  />
+                  <span className="text-[clamp(17.5px,4.9vw,21px)] font-medium text-danger leading-[1.2] whitespace-nowrap">
+                    ไม่ได้กำลังมาทางคุณ
+                  </span>
+                </div>
+              )}
 
-          <p className="mt-0.5 mb-0 text-[clamp(14px,3.9vw,16px)] font-medium leading-[1.25] whitespace-nowrap">
-            <span className="text-black/50">อยู่ห่างจากคุณ </span>
-            <span className="text-black/75">{distanceText}</span>
-          </p>
+              <p className="mt-0.5 mb-0 text-[clamp(14px,3.9vw,16px)] font-medium leading-[1.25] whitespace-nowrap">
+                <span className="text-black/50">อยู่ห่างจากคุณ </span>
+                <span className="text-black/75">{distanceText}</span>
+              </p>
+            </>
+          )}
         </div>
 
         <div

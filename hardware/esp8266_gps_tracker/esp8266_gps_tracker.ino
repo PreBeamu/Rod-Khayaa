@@ -263,7 +263,15 @@ void loop() {
     lastPostMs = millis();
 
     if (!gps.location.isValid() || gps.location.age() > 5000) {
-      Serial.println("[GPS] Waiting for valid satellite fix...");
+      if (gps.charsProcessed() < 10) {
+        Serial.println("[GPS] No NMEA data on D5/D6 — check GPS TX -> D5 & power.");
+      } else {
+        Serial.printf(
+          "[GPS] Waiting for satellite fix (chars=%lu, sats=%u) — place antenna near window/outdoors.\n",
+          gps.charsProcessed(),
+          gps.satellites.value()
+        );
+      }
       return;
     }
 

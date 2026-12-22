@@ -4,7 +4,6 @@ import { TrashMap, type MapActions } from './components/TrashMap';
 import { NotificationBanner } from './components/NotificationBanner';
 import { MapControls } from './components/MapControls';
 import { BottomSheet } from './components/BottomSheet';
-import { DriverBroadcaster } from './components/DriverBroadcaster';
 import { GpsPromptModal, type GpsErrorReason } from './components/GpsPromptModal';
 import {
   NotificationPromptModal,
@@ -62,20 +61,7 @@ function writeOptIn(key: string, enabled: boolean): void {
 }
 
 export function App() {
-  const isDriverMode = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('driver') === '1' || window.location.pathname === '/driver';
-  }, []);
-
-  const [truck, setTruck] = useState<TruckTelemetry>({
-    lat: DEFAULT_CENTER.lat + 0.004,
-    lng: DEFAULT_CENTER.lng + 0.003,
-    heading: 225,
-    speedMps: 5.5,
-    updatedAt: Date.now(),
-    source: 'simulation',
-  });
+  const [truck, setTruck] = useState<TruckTelemetry | null>(null);
 
   const [userPosition, setUserPosition] = useState<UserPosition | null>(null);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('off');
@@ -102,10 +88,8 @@ export function App() {
   const lastHeadsUpTimestampRef = useRef<number>(0);
   const lastSilentUpdateTimestampRef = useRef<number>(0);
 
-  // Register PWA Service Worker & subscribe to live truck telemetry
+  // Register PWA Service Worker & subscribe to live ESP8266 telemetry
   useEffect(() => {
-    if (isDriverMode) return;
-
     registerAppServiceWorker();
 
     const controller = subscribeToTruckTelemetry((nextTruck) => {
@@ -120,7 +104,7 @@ export function App() {
         navigator.geolocation.clearWatch(geoWatchIdRef.current);
       }
     };
-  }, [isDriverMode]);
+  }, []);
 
   // Request / start watching user's GPS position when user clicks "เปิด"
   const handleEnableGps = useCallback(() => {
@@ -156,7 +140,6 @@ export function App() {
         setGpsStatus('active');
         setShowGpsPrompt(false);
         writeOptIn(STORAGE_GPS_OPTIN, true);
-        streamControllerRef.current?.setSimulationAnchor(coords);
       },
       (err) => {
         console.warn('Geolocation error:', err.message);
@@ -171,7 +154,6 @@ export function App() {
           setGpsStatus('off');
           setGpsErrorReason('timeout');
         }
-        // Prompt user to turn on device GPS / location permission
         setShowGpsPrompt(true);
       },
       {
@@ -184,7 +166,7 @@ export function App() {
 
   // Automatically restore GPS on reload only if user already opted in inside the app
   useEffect(() => {
-    if (isDriverMode || !readOptIn(STORAGE_GPS_OPTIN) || !('permissions' in navigator)) {
+    if (!readOptIn(STORAGE_GPS_OPTIN) || !('permissions' in navigator)) {
       return;
     }
 
@@ -196,7 +178,7 @@ export function App() {
         }
       })
       .catch(() => {});
-  }, [handleEnableGps, isDriverMode]);
+  }, [handleEnableGps]);
 
   // Enable Web Notifications from the top banner
   const handleEnableNotifications = useCallback(async () => {
@@ -224,7 +206,7 @@ export function App() {
 
   // Compute live distance, directional heading check, and ETA
   const trackingMetrics = useMemo(() => {
-    if (!userPosition) {
+    if (!userPosition || !truck) {
       return {
         distanceMeters: Infinity,
         distanceText: '--',
@@ -250,14 +232,13 @@ export function App() {
 
   // Food-delivery-style persistent proximity notification engine
   useEffect(() => {
-    if (!notiEnabled || !userPosition) return;
+    if (!notiEnabled || !userPosition || !truck) return;
 
     const { distanceMeters, distanceText, etaText, isHeadingTowardUser } =
       trackingMetrics;
     const now = Date.now();
 
     if (!isInsideRadiusRef.current && distanceMeters <= PROXIMITY_RADIUS_METERS) {
-      // Truck just entered user's proximity radius!
       isInsideRadiusRef.current = true;
       const shouldPopHeadsUp =
         now - lastHeadsUpTimestampRef.current > REENTRY_ALERT_COOLDOWN_MS ||
@@ -278,7 +259,6 @@ export function App() {
       isInsideRadiusRef.current &&
       distanceMeters <= PROXIMITY_EXIT_METERS
     ) {
-      // Truck is still inside radius -> silently update live ETA & distance in notification tab every 5s
       if (now - lastSilentUpdateTimestampRef.current >= 5000) {
         lastSilentUpdateTimestampRef.current = now;
         upsertProximityNotification({
@@ -292,11 +272,10 @@ export function App() {
       isInsideRadiusRef.current &&
       distanceMeters > PROXIMITY_EXIT_METERS
     ) {
-      // Truck exited user's proximity radius -> dismiss pinned notification
       isInsideRadiusRef.current = false;
       clearProximityNotification();
     }
-  }, [notiEnabled, trackingMetrics, userPosition]);
+  }, [notiEnabled, trackingMetrics, truck, userPosition]);
 
   const handleCenterUserOrEnableGps = useCallback(() => {
     if (gpsStatus === 'active' && userPosition) {
@@ -318,10 +297,6 @@ export function App() {
     mapActionsRef.current = actions;
   }, []);
 
-  if (isDriverMode) {
-    return <DriverBroadcaster />;
-  }
-
   return (
     <div
       className={`app-viewport fixed inset-0 w-full h-full overflow-hidden ${
@@ -338,8 +313,9 @@ export function App() {
 
       <MapControls
         hasGpsAccess={gpsStatus === 'active'}
+        hasTruckSignal={truck !== null}
         mapStyle={mapStyle}
-        previewCenter={userPosition ?? truck}
+        previewCenter={userPosition ?? truck ?? DEFAULT_CENTER}
         onCenterUserOrEnableGps={handleCenterUserOrEnableGps}
         onCenterTruck={handleCenterTruck}
         onSelectMapStyle={handleSelectMapStyle}
@@ -354,6 +330,7 @@ export function App() {
 
         <BottomSheet
           gpsStatus={gpsStatus}
+          hasTruckSignal={truck !== null}
           isHeadingTowardUser={trackingMetrics.isHeadingTowardUser}
           etaText={trackingMetrics.etaText}
           distanceText={trackingMetrics.distanceText}

@@ -9,6 +9,7 @@ import iconLayersUrl from '../assets/figma/icon-layers.svg';
 
 interface MapControlsProps {
   hasGpsAccess: boolean;
+  hasTruckSignal: boolean;
   mapStyle: MapStyleType;
   previewCenter: Coordinates;
   onCenterUserOrEnableGps: () => void;
@@ -44,6 +45,7 @@ const fabBaseClass =
 
 export function MapControls({
   hasGpsAccess,
+  hasTruckSignal,
   mapStyle,
   previewCenter,
   onCenterUserOrEnableGps,
@@ -111,10 +113,11 @@ export function MapControls({
 
       <button
         type="button"
-        className={`${fabBaseClass} bg-white`}
+        className={`${fabBaseClass} bg-white disabled:opacity-50 disabled:cursor-not-allowed`}
         onClick={onCenterTruck}
-        title="ไปยังตำแหน่งรถเก็บขยะ"
-        aria-label="ไปยังตำแหน่งรถเก็บขยะ"
+        disabled={!hasTruckSignal}
+        title={hasTruckSignal ? 'ไปยังตำแหน่งรถเก็บขยะ' : 'รอสัญญาณจากรถเก็บขยะ'}
+        aria-label={hasTruckSignal ? 'ไปยังตำแหน่งรถเก็บขยะ' : 'รอสัญญาณจากรถเก็บขยะ'}
       >
         <img
           className="block max-w-none scale-[0.74] md:scale-[0.94] origin-center"

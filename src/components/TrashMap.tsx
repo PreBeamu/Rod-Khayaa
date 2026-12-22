@@ -4,6 +4,7 @@ import type { StyleSpecification } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Coordinates, MapStyleType, TruckTelemetry, UserPosition } from '../types';
+import { DEFAULT_CENTER } from '../services/truckStream';
 import { calculateDistanceMeters } from '../utils/geo';
 import truckMarkerStrokeUrl from '../assets/figma/truck-marker-stroke.svg';
 import truckMarkerFillUrl from '../assets/figma/truck-marker-fill.svg';
@@ -13,7 +14,7 @@ import userDotUrl from '../assets/figma/user-dot.svg';
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 interface TrashMapProps {
-  truck: TruckTelemetry;
+  truck: TruckTelemetry | null;
   userPosition: UserPosition | null;
   proximityRadiusMeters: number;
   mapStyle: MapStyleType;
@@ -117,14 +118,12 @@ export function TrashMap({
 
   // Smooth 60fps coordinate interpolation state for the truck marker
   const animFrameRef = useRef<number | null>(null);
-  const hasSnappedInitialTruckRef = useRef(false);
-  const currentTruckCoordRef = useRef<Coordinates>({
-    lat: truck.lat,
-    lng: truck.lng,
-  });
+  const currentTruckCoordRef = useRef<Coordinates | null>(
+    truck ? { lat: truck.lat, lng: truck.lng } : null
+  );
 
   const latestUserRef = useRef<UserPosition | null>(userPosition);
-  const latestTruckRef = useRef<TruckTelemetry>(truck);
+  const latestTruckRef = useRef<TruckTelemetry | null>(truck);
   const latestRadiusRef = useRef<number>(proximityRadiusMeters);
   latestUserRef.current = userPosition;
   latestTruckRef.current = truck;
@@ -150,10 +149,12 @@ export function TrashMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    const initialCenter = truck ?? userPosition ?? DEFAULT_CENTER;
+
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: getMapStyleSpec(mapStyle),
-      center: [truck.lng, truck.lat],
+      center: [initialCenter.lng, initialCenter.lat],
       zoom: 14.5,
       attributionControl: false,
       dragRotate: false,
@@ -175,25 +176,10 @@ export function TrashMap({
     placeAttribution();
     wideQuery.addEventListener('change', placeAttribution);
 
-    const truckEl = createTruckElement(truck.heading);
-    truckRotatorRef.current = truckEl.querySelector<HTMLElement>(
-      '.figma-truck-arrow-rotator'
-    );
-
-    const truckMarker = new maplibregl.Marker({
-      element: truckEl,
-      anchor: 'top-left',
-      offset: [-40, -34],
-    })
-      .setLngLat([truck.lng, truck.lat])
-      .addTo(map);
-    truckMarker.getElement().style.zIndex = '2';
-
     // Scale user geofence DOM ring smoothly during zoom so it stays in the exact same marker layer
     map.on('zoom', updateUserAreaPixelSize);
 
     mapRef.current = map;
-    truckMarkerRef.current = truckMarker;
 
     onMapReady({
       flyToUser: () => {
@@ -206,7 +192,7 @@ export function TrashMap({
         }
       },
       flyToTruck: () => {
-        if (mapRef.current) {
+        if (mapRef.current && currentTruckCoordRef.current) {
           mapRef.current.easeTo({
             center: [
               currentTruckCoordRef.current.lng,
@@ -226,10 +212,11 @@ export function TrashMap({
       wideQuery.removeEventListener('change', placeAttribution);
       map.off('zoom', updateUserAreaPixelSize);
       userMarkerRef.current?.remove();
-      truckMarker.remove();
+      truckMarkerRef.current?.remove();
       map.remove();
       mapRef.current = null;
       truckMarkerRef.current = null;
+      truckRotatorRef.current = null;
       userMarkerRef.current = null;
       userAreaElRef.current = null;
     };
@@ -237,7 +224,6 @@ export function TrashMap({
   }, []);
 
   // Switch WebGL style cleanly when user selects Default / Minimal / Satellite
-  // (User marker + area ring are DOM-layered above the canvas, so they never disappear!)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || appliedStyleRef.current === mapStyle) return;
@@ -245,27 +231,57 @@ export function TrashMap({
     map.setStyle(getMapStyleSpec(mapStyle));
   }, [mapStyle]);
 
-  // Snap immediately on first real update or large location jump (> 250m);
-  // smoothly interpolate at 60fps for normal incremental pings.
+  // Render / update ESP8266 truck marker only when board telemetry is available
   useEffect(() => {
-    const marker = truckMarkerRef.current;
-    if (!marker) return;
-
-    if (truckRotatorRef.current) {
-      const rotation = (truck.heading - SVG_NATURAL_BEARING_OFFSET).toFixed(2);
-      truckRotatorRef.current.style.transform = `rotate(${rotation}deg)`;
-    }
+    const map = mapRef.current;
+    if (!map) return;
 
     if (animFrameRef.current !== null) {
       window.cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
 
-    const startCoord = currentTruckCoordRef.current;
-    const jumpDistance = calculateDistanceMeters(startCoord, truck);
+    if (!truck) {
+      if (truckMarkerRef.current) {
+        truckMarkerRef.current.remove();
+        truckMarkerRef.current = null;
+        truckRotatorRef.current = null;
+      }
+      currentTruckCoordRef.current = null;
+      return;
+    }
 
-    if (!hasSnappedInitialTruckRef.current || jumpDistance > 250) {
-      hasSnappedInitialTruckRef.current = true;
+    if (!truckMarkerRef.current) {
+      const truckEl = createTruckElement(truck.heading);
+      truckRotatorRef.current = truckEl.querySelector<HTMLElement>(
+        '.figma-truck-arrow-rotator'
+      );
+      const marker = new maplibregl.Marker({
+        element: truckEl,
+        anchor: 'top-left',
+        offset: [-40, -34],
+      })
+        .setLngLat([truck.lng, truck.lat])
+        .addTo(map);
+      marker.getElement().style.zIndex = '2';
+
+      truckMarkerRef.current = marker;
+      currentTruckCoordRef.current = { lat: truck.lat, lng: truck.lng };
+      return;
+    }
+
+    const marker = truckMarkerRef.current;
+    if (truckRotatorRef.current) {
+      const rotation = (truck.heading - SVG_NATURAL_BEARING_OFFSET).toFixed(2);
+      truckRotatorRef.current.style.transform = `rotate(${rotation}deg)`;
+    }
+
+    const startCoord = currentTruckCoordRef.current;
+    const jumpDistance = startCoord
+      ? calculateDistanceMeters(startCoord, truck)
+      : Infinity;
+
+    if (!startCoord || jumpDistance > 250) {
       currentTruckCoordRef.current = { lat: truck.lat, lng: truck.lng };
       marker.setLngLat([truck.lng, truck.lat]);
       return;
@@ -330,16 +346,27 @@ export function TrashMap({
 
     if (!hasCenteredOnUserRef.current) {
       hasCenteredOnUserRef.current = true;
-      const bounds = new maplibregl.LngLatBounds(
-        [userPosition.lng, userPosition.lat],
-        [userPosition.lng, userPosition.lat]
-      );
-      bounds.extend([latestTruckRef.current.lng, latestTruckRef.current.lat]);
-      map.fitBounds(bounds, {
-        padding: { top: 100, bottom: 140, left: 60, right: 80 },
-        maxZoom: 15,
-        duration: 500,
-      });
+      if (latestTruckRef.current) {
+        const bounds = new maplibregl.LngLatBounds(
+          [userPosition.lng, userPosition.lat],
+          [userPosition.lng, userPosition.lat]
+        );
+        bounds.extend([
+          latestTruckRef.current.lng,
+          latestTruckRef.current.lat,
+        ]);
+        map.fitBounds(bounds, {
+          padding: { top: 100, bottom: 140, left: 60, right: 80 },
+          maxZoom: 15,
+          duration: 500,
+        });
+      } else {
+        map.easeTo({
+          center: [userPosition.lng, userPosition.lat],
+          zoom: 15,
+          duration: 500,
+        });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userPosition, proximityRadiusMeters]);
