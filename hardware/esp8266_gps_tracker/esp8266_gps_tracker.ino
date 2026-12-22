@@ -1,13 +1,18 @@
 /**
- * Rod-Khayaa — ESP8266 Trash Truck GPS Tracker Sketch
+ * Rod-Khayaa — ESP8266 Trash Truck GPS Tracker (SIM Cellular + Optional Wi-Fi)
  *
- * Hardware:
- *   - ESP8266 (NodeMCU / Wemos D1 Mini)
- *   - GPS Module (NEO-6M / NEO-M8N)
- *     GPS TX -> ESP8266 D2 (GPIO 4)
- *     GPS RX -> ESP8266 D1 (GPIO 5)
- *     VCC    -> 3.3V / 5V (check module regulator)
- *     GND    -> GND
+ * Hardware Wiring:
+ *   1. SIM Module (SIM800L / SIM900 / A7670C / SIM7600):
+ *      - SIM TX  -> ESP8266 D1 (GPIO 5)  [SIM_RX_PIN]
+ *      - SIM RX  -> ESP8266 D2 (GPIO 4)  [SIM_TX_PIN]
+ *      - SIM VCC -> Dedicated 3.7V–4.2V (2A+) power supply (NOT ESP8266 3.3V pin!)
+ *      - SIM GND -> Common GND with ESP8266
+ *
+ *   2. GPS Module (NEO-6M / NEO-M8N) — moved to D5/D6 since D1/D2 are used by SIM:
+ *      - GPS TX  -> ESP8266 D5 (GPIO 14) [GPS_RX_PIN]
+ *      - GPS RX  -> ESP8266 D6 (GPIO 12) [GPS_TX_PIN]
+ *      - GPS VCC -> 3.3V / 5V (check module regulator)
+ *      - GPS GND -> Common GND
  *
  * Required Arduino Libraries:
  *   - TinyGPSPlus (by Mikal Hart)
@@ -19,37 +24,234 @@
 #include <SoftwareSerial.h>
 #include <TinyGPSPlus.h>
 
-// 1. Wi-Fi / Mobile Hotspot credentials inside the trash truck
-const char* WIFI_SSID     = "YOUR_WIFI_OR_HOTSPOT_NAME";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+// ============================================================================
+// 1. Network & Server Configuration
+// ============================================================================
 
-// 2. Your deployed Render or VPS endpoint (HTTPS or HTTP)
-const char* SERVER_URL    = "https://your-app-name.onrender.com/api/truck/location";
+// Cellular APN (Thailand: AIS = "internet", True = "internet", dtac = "www.dtac.co.th")
+const char* SIM_APN        = "internet";
+const char* SIM_APN_USER   = "";
+const char* SIM_APN_PASS   = "";
+
+// Optional Wi-Fi / Hotspot fallback (leave "" to use SIM cellular data only)
+const char* WIFI_SSID      = "";
+const char* WIFI_PASSWORD  = "";
+
+// Your deployed Render or VPS endpoint (HTTPS or HTTP)
+// Note: 2G SIM800L only supports TLS 1.0/1.1; for HTTPS on Render use a 4G module (A7670/SIM7600)
+// or point to an HTTP VPS / Cloudflare proxy endpoint.
+const char* SERVER_URL     = "https://rod-khayaa-82wf.onrender.com/api/truck/location";
 // Optional: set matching DEVICE_API_KEY env var on Render/VPS to lock down updates
 const char* DEVICE_API_KEY = "";
 
-static const int GPS_RX_PIN = 4; // D2 (connect to GPS TX)
-static const int GPS_TX_PIN = 5; // D1 (connect to GPS RX)
+// ============================================================================
+// 2. Pin Definitions (NodeMCU / Wemos D1 Mini)
+// ============================================================================
+
+static const int SIM_RX_PIN = 5;  // D1 (connect to SIM TX)
+static const int SIM_TX_PIN = 4;  // D2 (connect to SIM RX)
+static const uint32_t SIM_BAUD = 9600;
+
+static const int GPS_RX_PIN = 14; // D5 (connect to GPS TX)
+static const int GPS_TX_PIN = 12; // D6 (connect to GPS RX)
 static const uint32_t GPS_BAUD = 9600;
 
 TinyGPSPlus gps;
+SoftwareSerial simSerial(SIM_RX_PIN, SIM_TX_PIN);
 SoftwareSerial gpsSerial(GPS_RX_PIN, GPS_TX_PIN);
 
 unsigned long lastPostMs = 0;
-const unsigned long POST_INTERVAL_MS = 3000; // Send GPS ping every 3 seconds
+const unsigned long POST_INTERVAL_MS = 5000; // Send GPS ping every 5 seconds
+bool simGprsReady = false;
+
+// ============================================================================
+// SIM Module AT Command Helpers
+// ============================================================================
+
+String sendAT(const String& cmd, uint32_t timeoutMs = 2000, const char* expect = "OK") {
+  while (simSerial.available()) simSerial.read();
+
+  if (cmd.length() > 0) {
+    simSerial.println(cmd);
+  }
+
+  String response;
+  unsigned long start = millis();
+  while (millis() - start < timeoutMs) {
+    while (simSerial.available()) {
+      char c = (char)simSerial.read();
+      response += c;
+    }
+    if (expect != nullptr && response.indexOf(expect) != -1) {
+      break;
+    }
+    delay(10);
+  }
+  return response;
+}
+
+bool initSimGprs() {
+  simSerial.listen();
+  Serial.println("[SIM] Initializing modem...");
+
+  // Wake & verify AT response
+  bool atOk = false;
+  for (int i = 0; i < 5; i++) {
+    if (sendAT("AT", 1000, "OK").indexOf("OK") != -1) {
+      atOk = true;
+      break;
+    }
+    delay(400);
+  }
+  if (!atOk) {
+    Serial.println("[SIM] No response on D1/D2. Check power (2A) & TX/RX wiring.");
+    gpsSerial.listen();
+    return false;
+  }
+
+  sendAT("ATE0", 1000); // Disable command echo
+
+  // Wait briefly for cellular network registration
+  for (int i = 0; i < 10; i++) {
+    String reg = sendAT("AT+CREG?", 1000);
+    if (reg.indexOf(",1") != -1 || reg.indexOf(",5") != -1) {
+      break;
+    }
+    delay(1000);
+  }
+
+  // Configure GPRS bearer profile (SIM800/SIM900/A7670 compatible)
+  sendAT("AT+SAPBR=3,1,\"Contype\",\"GPRS\"", 2000);
+  sendAT(String("AT+SAPBR=3,1,\"APN\",\"") + SIM_APN + "\"", 2000);
+  if (strlen(SIM_APN_USER) > 0) {
+    sendAT(String("AT+SAPBR=3,1,\"USER\",\"") + SIM_APN_USER + "\"", 2000);
+    sendAT(String("AT+SAPBR=3,1,\"PWD\",\"") + SIM_APN_PASS + "\"", 2000);
+  }
+
+  // Open bearer (ignore error if already open)
+  sendAT("AT+SAPBR=1,1", 8000);
+  String ipCheck = sendAT("AT+SAPBR=2,1", 2000);
+  Serial.println("[SIM] Bearer status: " + ipCheck);
+
+  simGprsReady = ipCheck.indexOf(".") != -1 && ipCheck.indexOf("0.0.0.0") == -1;
+
+  // Fallback PDP activation for 4G LTE modules (A7670 / SIM7600)
+  if (!simGprsReady) {
+    sendAT(String("AT+CGDCONT=1,\"IP\",\"") + SIM_APN + "\"", 2000);
+    String net = sendAT("AT+NETOPEN", 5000);
+    simGprsReady = (net.indexOf("OK") != -1 || net.indexOf("already") != -1);
+  }
+
+  gpsSerial.listen();
+  return simGprsReady;
+}
+
+bool postLocationViaSim(const String& payload) {
+  simSerial.listen();
+
+  if (!simGprsReady && !initSimGprs()) {
+    gpsSerial.listen();
+    return false;
+  }
+
+  sendAT("AT+HTTPTERM", 1000); // Clean up any previous HTTP session
+  if (sendAT("AT+HTTPINIT", 2000).indexOf("OK") == -1) {
+    Serial.println("[SIM] AT+HTTPINIT failed, resetting GPRS...");
+    simGprsReady = false;
+    gpsSerial.listen();
+    return false;
+  }
+
+  sendAT("AT+HTTPPARA=\"CID\",1", 1500);
+  sendAT(String("AT+HTTPPARA=\"URL\",\"") + SERVER_URL + "\"", 2000);
+  sendAT("AT+HTTPPARA=\"CONTENT\",\"application/json\"", 1500);
+
+  if (strlen(DEVICE_API_KEY) > 0) {
+    sendAT(String("AT+HTTPPARA=\"USERDATA\",\"X-API-Key: ") + DEVICE_API_KEY + "\"", 1500);
+  }
+
+  if (String(SERVER_URL).startsWith("https://")) {
+    sendAT("AT+HTTPSSL=1", 1500);
+  }
+
+  // Send JSON body
+  String dataCmd = "AT+HTTPDATA=" + String(payload.length()) + ",5000";
+  if (sendAT(dataCmd, 3000, "DOWNLOAD").indexOf("DOWNLOAD") == -1) {
+    sendAT("AT+HTTPTERM", 1000);
+    gpsSerial.listen();
+    return false;
+  }
+
+  simSerial.print(payload);
+  sendAT("", 2000, "OK");
+
+  // Trigger HTTP POST (1 = POST)
+  String actionRes = sendAT("AT+HTTPACTION=1", 12000, "+HTTPACTION:");
+  Serial.println("[SIM] POST -> " + actionRes);
+
+  bool ok = actionRes.indexOf(",200,") != -1 || actionRes.indexOf(",201,") != -1;
+  if (!ok && actionRes.indexOf(",60") != -1) {
+    // 601/603/604 = network/DNS error -> re-init bearer on next tick
+    simGprsReady = false;
+  }
+
+  sendAT("AT+HTTPTERM", 1000);
+  gpsSerial.listen();
+  return ok;
+}
+
+bool postLocationViaWifi(const String& payload) {
+  HTTPClient http;
+  bool started = false;
+
+  std::unique_ptr<BearSSL::WiFiClientSecure> secureClient(new BearSSL::WiFiClientSecure);
+  WiFiClient plainClient;
+
+  if (String(SERVER_URL).startsWith("https://")) {
+    secureClient->setInsecure();
+    started = http.begin(*secureClient, SERVER_URL);
+  } else {
+    started = http.begin(plainClient, SERVER_URL);
+  }
+
+  if (!started) return false;
+
+  http.addHeader("Content-Type", "application/json");
+  if (strlen(DEVICE_API_KEY) > 0) {
+    http.addHeader("X-API-Key", DEVICE_API_KEY);
+  }
+
+  int statusCode = http.POST(payload);
+  Serial.printf("[WiFi] POST %s -> HTTP %d\n", payload.c_str(), statusCode);
+  http.end();
+  return statusCode >= 200 && statusCode < 300;
+}
+
+// ============================================================================
+// Setup & Main Loop
+// ============================================================================
 
 void setup() {
   Serial.begin(115200);
+  simSerial.begin(SIM_BAUD);
   gpsSerial.begin(GPS_BAUD);
 
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Connecting to Wi-Fi");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
+  if (strlen(WIFI_SSID) > 0) {
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    Serial.print("[WiFi] Connecting");
+    unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - start < 8000) {
+      delay(400);
+      Serial.print(".");
+    }
+    Serial.println(WiFi.status() == WL_CONNECTED ? "\n[WiFi] Connected!" : "\n[WiFi] Not found, using SIM.");
+  } else {
+    WiFi.mode(WIFI_OFF);
   }
-  Serial.println("\nWi-Fi connected!");
+
+  initSimGprs();
+  gpsSerial.listen();
 }
 
 void loop() {
@@ -61,12 +263,7 @@ void loop() {
     lastPostMs = millis();
 
     if (!gps.location.isValid() || gps.location.age() > 5000) {
-      Serial.println("Waiting for valid GPS satellite fix...");
-      return;
-    }
-
-    if (WiFi.status() != WL_CONNECTED) {
-      WiFi.reconnect();
+      Serial.println("[GPS] Waiting for valid satellite fix...");
       return;
     }
 
@@ -86,28 +283,12 @@ void loop() {
     }
     payload += "}";
 
-    HTTPClient http;
-    bool started = false;
-
-    std::unique_ptr<BearSSL::WiFiClientSecure> secureClient(new BearSSL::WiFiClientSecure);
-    WiFiClient plainClient;
-
-    if (String(SERVER_URL).startsWith("https://")) {
-      secureClient->setInsecure(); // Skip CA cert pinning for lightweight ESP8266 RAM
-      started = http.begin(*secureClient, SERVER_URL);
-    } else {
-      started = http.begin(plainClient, SERVER_URL);
-    }
-
-    if (started) {
-      http.addHeader("Content-Type", "application/json");
-      if (strlen(DEVICE_API_KEY) > 0) {
-        http.addHeader("X-API-Key", DEVICE_API_KEY);
+    if (strlen(WIFI_SSID) > 0 && WiFi.status() == WL_CONNECTED) {
+      if (!postLocationViaWifi(payload)) {
+        postLocationViaSim(payload);
       }
-
-      int statusCode = http.POST(payload);
-      Serial.printf("POST %s -> HTTP %d\n", payload.c_str(), statusCode);
-      http.end();
+    } else {
+      postLocationViaSim(payload);
     }
   }
 }
