@@ -34,8 +34,8 @@ const char* SIM_APN_USER   = "";
 const char* SIM_APN_PASS   = "";
 
 // Optional Wi-Fi / Hotspot fallback (leave "" to use SIM cellular data only)
-const char* WIFI_SSID      = "";
-const char* WIFI_PASSWORD  = "";
+const char* WIFI_SSID      = "E";
+const char* WIFI_PASSWORD  = "eeeeeeee";
 
 // Your deployed Render or VPS endpoint (HTTPS or HTTP)
 // Note: 2G SIM800L only supports TLS 1.0/1.1; for HTTPS on Render use a 4G module (A7670/SIM7600)
@@ -50,7 +50,7 @@ const char* DEVICE_API_KEY = "";
 
 static const int SIM_RX_PIN = 5;  // D1 (connect to SIM TX)
 static const int SIM_TX_PIN = 4;  // D2 (connect to SIM RX)
-static const uint32_t SIM_BAUD = 9600;
+static const uint32_t SIM_BAUD = 115200; // A7670C defaults to 115200 baud
 
 static const int GPS_RX_PIN = 14; // D5 (connect to GPS TX)
 static const int GPS_TX_PIN = 12; // D6 (connect to GPS RX)
@@ -62,6 +62,8 @@ SoftwareSerial gpsSerial(GPS_RX_PIN, GPS_TX_PIN);
 
 unsigned long lastPostMs = 0;
 const unsigned long POST_INTERVAL_MS = 5000; // Send GPS ping every 5 seconds
+unsigned long lastSimAttemptMs = 0;
+const unsigned long SIM_RETRY_COOLDOWN_MS = 30000; // Wait 30s before retrying SIM init if disconnected
 bool simGprsReady = false;
 
 // ============================================================================
@@ -91,20 +93,39 @@ String sendAT(const String& cmd, uint32_t timeoutMs = 2000, const char* expect =
 }
 
 bool initSimGprs() {
+  lastSimAttemptMs = millis();
   simSerial.listen();
-  Serial.println("[SIM] Initializing modem...");
+  Serial.println("[SIM] Checking modem...");
 
-  // Wake & verify AT response
+  // Auto-detect common SIM baud rates (115200 first for A7670C/SIM7600, 9600 for SIM800L)
+  const uint32_t baudRates[] = { 115200, 9600, 38400 };
   bool atOk = false;
-  for (int i = 0; i < 5; i++) {
-    if (sendAT("AT", 1000, "OK").indexOf("OK") != -1) {
-      atOk = true;
-      break;
+  for (uint32_t baud : baudRates) {
+    simSerial.begin(baud);
+    delay(100);
+    for (int i = 0; i < 3; i++) {
+      String res = sendAT("AT", 600, "OK");
+      if (res.indexOf("OK") != -1) {
+        Serial.printf("[SIM] Modem responded at %lu baud!\n", (unsigned long)baud);
+        // Step A7670C down to 9600 baud so SoftwareSerial stays rock-solid alongside GPS
+        if (baud != 9600) {
+          sendAT("AT+IPR=9600", 1000);
+          simSerial.begin(9600);
+          delay(100);
+        }
+        atOk = true;
+        break;
+      } else if (res.length() > 0) {
+        Serial.printf("[SIM] Raw bytes at %lu baud: %s\n", (unsigned long)baud, res.c_str());
+      }
+      delay(150);
     }
-    delay(400);
+    if (atOk) break;
   }
+
   if (!atOk) {
-    Serial.println("[SIM] No response on D1/D2. Check power (2A) & TX/RX wiring.");
+    simSerial.begin(SIM_BAUD);
+    Serial.println("[SIM] No response on D1/D2 (will retry in 30s).");
     gpsSerial.listen();
     return false;
   }
@@ -147,12 +168,16 @@ bool initSimGprs() {
 }
 
 bool postLocationViaSim(const String& payload) {
-  simSerial.listen();
-
-  if (!simGprsReady && !initSimGprs()) {
-    gpsSerial.listen();
-    return false;
+  if (!simGprsReady) {
+    if (millis() - lastSimAttemptMs < SIM_RETRY_COOLDOWN_MS) {
+      return false;
+    }
+    if (!initSimGprs()) {
+      return false;
+    }
   }
+
+  simSerial.listen();
 
   sendAT("AT+HTTPTERM", 1000); // Clean up any previous HTTP session
   if (sendAT("AT+HTTPINIT", 2000).indexOf("OK") == -1) {
