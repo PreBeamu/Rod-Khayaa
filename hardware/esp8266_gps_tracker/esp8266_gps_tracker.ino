@@ -31,12 +31,12 @@
 
 // AIS / TrueMove H = "internet" | dtac = "www.dtac.co.th"
 const char* SIM_APN        = "internet";
-const char* UPDATE_URL     = "http://c29af700620fc6e9-171-101-121-170.serveousercontent.com/api/truck/update";
+const char* UPDATE_URL     = "http://185.84.161.82/api/truck/update";
 // Optional: set matching DEVICE_API_KEY env var on Render/VPS to lock down updates
 const char* DEVICE_API_KEY = "";
 
 // Set to true to send moving Bangkok test coordinates indoors; set to false for real GPS
-const bool USE_FAKE_GPS_TEST = true;
+const bool USE_FAKE_GPS_TEST = false;
 
 // ============================================================================
 // Pins & State
@@ -221,6 +221,7 @@ bool sendGpsViaSim(double lat, double lng, double course, double speedKmh) {
     fullUrl += "&key=" + String(DEVICE_API_KEY);
   }
 
+  Serial.println("[SIM] URL: " + fullUrl);
   sendAT(String("AT+HTTPPARA=\"URL\",\"") + fullUrl + "\"", 2000, "OK");
 
   // Execute HTTP GET (0 = GET, no HTTPDATA needed; allow up to 90s for Render cold wake)
@@ -228,6 +229,10 @@ bool sendGpsViaSim(double lat, double lng, double course, double speedKmh) {
   Serial.println("[SIM] GET -> " + actionRes);
 
   bool ok = actionRes.indexOf(",200,") != -1 || actionRes.indexOf(",201,") != -1;
+  if (!ok) {
+    Serial.println("[SIM] HEAD -> " + sendAT("AT+HTTPHEAD", 2000, "OK"));
+    Serial.println("[SIM] BODY -> " + sendAT("AT+HTTPREAD=0,200", 2000, "OK"));
+  }
   if (!ok && (actionRes.indexOf(",60") != -1 || actionRes.indexOf(",70") != -1 || actionRes.indexOf(",71") != -1 || actionRes.length() == 0)) {
     simReady = false;
   }

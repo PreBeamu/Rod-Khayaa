@@ -45,6 +45,7 @@ function bearingDeg(from, to) {
 /** @type {null | { lat: number, lng: number, heading: number, speedMps: number, updatedAt: number, source: 'esp8266' }} */
 let currentTruck = null;
 let lastHardwarePingAt = 0;
+const HARDWARE_TIMEOUT_MS = 30_000;
 
 /** @type {Set<import('express').Response>} */
 const sseClients = new Set();
@@ -55,6 +56,13 @@ function broadcastTruckUpdate() {
     res.write(payload);
   }
 }
+
+setInterval(() => {
+  if (currentTruck !== null && Date.now() - lastHardwarePingAt > HARDWARE_TIMEOUT_MS) {
+    currentTruck = null;
+    broadcastTruckUpdate();
+  }
+}, 5_000);
 
 // ============================================================================
 // ESP8266 GPS Ingestion Helper
